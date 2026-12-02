@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="colorPrimary">#059669</color>
+    <color name="colorPrimaryDark">#064e3b</color>
+    <color name="colorAccent">#10b981</color>
+    <color name="bgd_emerald">#059669</color>
+    <color name="bgd_emerald_dark">#064e3b</color>
+    <color name="bgd_emerald_light">#10b981</color>
+    <color name="bgd_slate_dark">#0b1120</color>
+</resources>
