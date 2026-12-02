@@ -1,0 +1,62 @@
+<div
+  class="delete-modal-card"
+  role="alertdialog"
+  aria-modal="true"
+  aria-labelledby="bgd-delete-modal-title"
+  aria-describedby="bgd-delete-modal-warning"
+>
+  <div class="danger-icon-badge" aria-hidden="true">
+    <ion-icon name="trash-outline"></ion-icon>
+  </div>
+
+  <h2 id="bgd-delete-modal-title" class="delete-title">
+    {{ resolvedTitle() }}
+  </h2>
+
+  <p id="bgd-delete-modal-warning" class="delete-warning">
+    {{ resolvedWarningText() }}
+  </p>
+
+  @if (hasPreview()) {
+    <div class="item-preview-box">
+      @if (resolvedItemLabel()) {
+        <strong class="item-label">{{ resolvedItemLabel() }}</strong>
+      }
+      @if (resolvedItemDetail(); as detail) {
+        <span
+          class="item-detail"
+          [class.detail-income]="detailTone() === 'income'"
+          [class.detail-expense]="detailTone() === 'expense'"
+          [class.privacy-blur]="isPrivacyBlurred()"
+        >
+          {{ detail }}
+        </span>
+      }
+    </div>
+  }
+
+  <div class="modal-actions">
+    <ion-button
+      type="button"
+      expand="block"
+      fill="outline"
+      color="medium"
+      shape="round"
+      (click)="onCancel()"
+    >
+      Cancelar
+    </ion-button>
+
+    <ion-button
+      type="button"
+      expand="block"
+      fill="solid"
+      color="danger"
+      shape="round"
+      (click)="onConfirm()"
+    >
+      <ion-icon slot="start" name="trash-outline" aria-hidden="true"></ion-icon>
+      {{ resolvedConfirmLabel() }}
+    </ion-button>
+  </div>
+</div>
