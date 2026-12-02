@@ -1,10 +1,32 @@
 <ion-header [translucent]="true">
   <ion-toolbar>
-    <ion-title>Receitas, Gastos &amp; Banco</ion-title>
+    <ion-title>Extrato &amp; Lançamentos</ion-title>
     <ion-buttons slot="end">
-      <ion-button (click)="onSyncBanks()" fill="outline" color="primary" shape="round" size="small">
-        <ion-icon slot="start" name="sync-outline"></ion-icon>
-        Sincronizar Banco
+      <ion-button
+        type="button"
+        fill="clear"
+        color="primary"
+        aria-label="Importar extrato OFX ou CSV"
+        title="Importar extrato OFX ou CSV"
+        (click)="openStatementImport()"
+      >
+        <ion-icon slot="icon-only" name="cloud-upload-outline" aria-hidden="true"></ion-icon>
+      </ion-button>
+
+      <ion-button
+        type="button"
+        fill="clear"
+        [color]="finance.privacyMode() ? 'primary' : 'medium'"
+        [attr.aria-label]="finance.privacyMode() ? 'Mostrar valores' : 'Ativar modo privacidade'"
+        [attr.aria-pressed]="finance.privacyMode()"
+        [title]="finance.privacyMode() ? 'Mostrar valores' : 'Ocultar valores'"
+        (click)="finance.togglePrivacyMode()"
+      >
+        <ion-icon
+          slot="icon-only"
+          [name]="finance.privacyMode() ? 'eye-off-outline' : 'eye-outline'"
+          aria-hidden="true"
+        ></ion-icon>
       </ion-button>
     </ion-buttons>
   </ion-toolbar>
@@ -16,10 +38,15 @@
       mode="ios"
     >
       <ion-segment-button value="past">
-        <ion-label>Últimas ({{ finance.pastTransactions().length }})</ion-label>
+        <ion-label>Extrato</ion-label>
       </ion-segment-button>
       <ion-segment-button value="upcoming">
-        <ion-label>Seguintes ({{ finance.upcomingTransactions().length }})</ion-label>
+        <ion-label>
+          Seguintes
+          @if (finance.upcomingTransactions().length > 0) {
+            <span class="seg-count">({{ finance.upcomingTransactions().length }})</span>
+          }
+        </ion-label>
       </ion-segment-button>
       <ion-segment-button value="add">
         <ion-label>+ Lançar</ion-label>
@@ -30,482 +57,688 @@
 
 <ion-content [fullscreen]="true">
   <div class="bgd-container ion-padding">
-    <!-- Barra de Conexão Bancária Open Finance -->
-    <div class="bank-connection-strip">
-      <div class="strip-left">
-        <div class="bank-avatars">
-          @for (bank of finance.connectedBanks(); track bank.id) {
-            <span class="bank-avatar" [style.background]="bank.color" [title]="bank.name">
-              {{ bank.shortName }}
-            </span>
-          }
-        </div>
-        <div>
-          <strong>Conexão Open Finance Ativa</strong>
-          <p>
-            Veja suas últimas transações e as seguintes, e classifique cada gasto (ex: iFood &rarr; Comida).
-          </p>
-        </div>
-      </div>
-
-      <div class="strip-actions">
-        <ion-button routerLink="/bancos" fill="solid" color="secondary" size="small" shape="round">
-          <ion-icon slot="start" name="business-outline"></ion-icon>
-          Gerenciar Bancos
-        </ion-button>
-      </div>
-    </div>
-
-    <!-- ABA 1: ÚLTIMAS TRANSAÇÕES (REALIZADAS) -->
+    <!-- SUB-ABA 1: EXTRATO (TIMELINE AGRUPADA POR DIA) -->
     @if (activeSegment() === 'past') {
-      <div class="filter-chips-bar">
-        <ion-chip
-          [color]="filterMode() === 'all' ? 'primary' : 'medium'"
-          [outline]="filterMode() !== 'all'"
-          (click)="filterMode.set('all')"
-        >
-          <ion-label>Todas ({{ finance.pastTransactions().length }})</ion-label>
-        </ion-chip>
-
-        <ion-chip
-          [color]="filterMode() === 'review' ? 'warning' : 'medium'"
-          [outline]="filterMode() !== 'review'"
-          (click)="filterMode.set('review')"
-        >
-          <ion-icon name="sparkles-outline"></ion-icon>
-          <ion-label>Pendentes de Classificação</ion-label>
-        </ion-chip>
-
-        <ion-chip
-          [color]="filterMode() === 'bank' ? 'tertiary' : 'medium'"
-          [outline]="filterMode() !== 'bank'"
-          (click)="filterMode.set('bank')"
-        >
-          <ion-icon name="card-outline"></ion-icon>
-          <ion-label>Vindas do Banco</ion-label>
-        </ion-chip>
-      </div>
-
-      <ion-grid class="ion-no-padding">
-        <ion-row>
-          @for (tx of filteredPastTransactions(); track tx.id) {
-            @let cat = finance.getCategoryById(tx.categoryId);
-            @let bank = finance.getBankById(tx.bankId);
-            <ion-col size="12" sizeLg="6" class="tx-col">
-              <div class="bgd-card tx-card" [class.needs-review]="tx.needsReview">
-                @if (tx.needsReview) {
-                  <div class="smart-suggestion-bar">
-                    <div class="suggestion-text">
-                      <ion-icon name="sparkles-outline"></ion-icon>
-                      <span>
-                        Sugestão do banco: <strong>{{ cat.name }}</strong>
-                      </span>
-                    </div>
-                    <ion-button
-                      size="small"
-                      color="success"
-                      shape="round"
-                      (click)="onConfirmSuggestion(tx.id)"
-                    >
-                      <ion-icon slot="start" name="checkmark-circle-outline"></ion-icon>
-                      Confirmar
-                    </ion-button>
-                  </div>
-                }
-
-                <div class="tx-main-row">
-                  <div
-                    class="bgd-category-badge"
-                    [style.background]="cat.color + '20'"
-                    [style.color]="cat.color"
-                  >
-                    <ion-icon [name]="cat.icon"></ion-icon>
-                  </div>
-
-                  <div class="tx-details">
-                    <div class="tx-header-top">
-                      <h4>{{ tx.title }}</h4>
-                      <!-- Botão de Excluir no canto superior direito -->
-                      <button
-                        type="button"
-                        class="tx-delete-top-btn"
-                        (click)="openDeleteModal(tx)"
-                        title="Excluir transação"
-                      >
-                        <ion-icon name="trash-outline"></ion-icon>
-                      </button>
-                    </div>
-
-                    <div class="tx-sub-row">
-                      <div class="tx-meta-tags">
-                        <span>{{ tx.date | date:'dd/MM/yyyy' }}</span>
-                        @if (bank) {
-                          <span
-                            class="bgd-bank-pill"
-                            [style.background]="bank.color + '20'"
-                            [style.color]="bank.color"
-                          >
-                            <ion-icon name="card-outline"></ion-icon>
-                            {{ bank.name }}
-                          </span>
-                        } @else {
-                          <span class="bgd-bank-pill manual-pill">Manual</span>
-                        }
-                      </div>
-
-                      <span
-                        class="tx-amount"
-                        [class.bgd-amount-income]="tx.type === 'income'"
-                        [class.bgd-amount-expense]="tx.type === 'expense'"
-                      >
-                        {{ tx.type === 'income' ? '+' : '-' }}
-                        {{ tx.amount | currency:'BRL':'symbol':'1.2-2' }}
-                      </span>
-                    </div>
-                  </div>
-                </div>
-
-                <!-- Select limpo ocupando a linha inferior sem texto extra -->
-                <div class="tx-classifier-row">
-                  <div class="select-pill-wrapper">
-                    <ion-icon name="pricetag-outline" [style.color]="cat.color"></ion-icon>
-                    <ion-select
-                      aria-label="Categoria da transação"
-                      interface="popover"
-                      [value]="tx.categoryId"
-                      (ionChange)="onChangeTransactionCategory(tx.id, $event.detail.value)"
-                      class="category-select-clean"
-                    >
-                      @for (c of finance.categories(); track c.id) {
-                        <ion-select-option [value]="c.id">
-                          {{ c.name }} ({{ c.type === 'income' ? 'Receita' : 'Despesa' }})
-                        </ion-select-option>
-                      }
-                    </ion-select>
-                  </div>
-                </div>
-              </div>
-            </ion-col>
-          }
-        </ion-row>
-      </ion-grid>
-    }
-
-    <!-- ABA 2: TRANSAÇÕES SEGUINTES (FUTURAS / AGENDADAS) -->
-    @if (activeSegment() === 'upcoming') {
-      <div class="upcoming-summary-card">
-        <div>
-          <span>Total de Despesas Seguintes</span>
-          <strong>{{ finance.upcomingExpenseTotal() | currency:'BRL':'symbol':'1.2-2' }}</strong>
-        </div>
-        <div>
-          <span>Total de Receitas Seguintes</span>
-          <strong class="inc">{{ finance.upcomingIncomeTotal() | currency:'BRL':'symbol':'1.2-2' }}</strong>
-        </div>
-      </div>
-
-      <ion-grid class="ion-no-padding">
-        <ion-row>
-          @for (tx of finance.upcomingTransactions(); track tx.id) {
-            @let cat = finance.getCategoryById(tx.categoryId);
-            @let bank = finance.getBankById(tx.bankId);
-            <ion-col size="12" sizeLg="6" class="tx-col">
-              <div class="bgd-card tx-card upcoming-border">
-                <div class="tx-main-row">
-                  <div
-                    class="bgd-category-badge"
-                    [style.background]="cat.color + '20'"
-                    [style.color]="cat.color"
-                  >
-                    <ion-icon [name]="cat.icon"></ion-icon>
-                  </div>
-
-                  <div class="tx-details">
-                    <div class="tx-header-top">
-                      <h4>{{ tx.title }}</h4>
-                      <!-- Botão de Excluir no canto superior direito -->
-                      <button
-                        type="button"
-                        class="tx-delete-top-btn"
-                        (click)="openDeleteModal(tx)"
-                        title="Excluir transação"
-                      >
-                        <ion-icon name="trash-outline"></ion-icon>
-                      </button>
-                    </div>
-
-                    <div class="tx-sub-row">
-                      <div class="tx-meta-tags">
-                        <ion-badge color="tertiary">Previsto {{ tx.date | date:'dd/MM' }}</ion-badge>
-                        @if (bank) {
-                          <span
-                            class="bgd-bank-pill"
-                            [style.background]="bank.color + '20'"
-                            [style.color]="bank.color"
-                          >
-                            {{ bank.name }}
-                          </span>
-                        }
-                      </div>
-
-                      <span
-                        class="tx-amount"
-                        [class.bgd-amount-income]="tx.type === 'income'"
-                        [class.bgd-amount-expense]="tx.type === 'expense'"
-                      >
-                        {{ tx.type === 'income' ? '+' : '-' }}
-                        {{ tx.amount | currency:'BRL':'symbol':'1.2-2' }}
-                      </span>
-                    </div>
-                  </div>
-                </div>
-
-                <div class="tx-classifier-row">
-                  <div class="select-pill-wrapper">
-                    <ion-icon name="pricetag-outline" [style.color]="cat.color"></ion-icon>
-                    <ion-select
-                      aria-label="Categoria da transação"
-                      interface="popover"
-                      [value]="tx.categoryId"
-                      (ionChange)="onChangeTransactionCategory(tx.id, $event.detail.value)"
-                      class="category-select-clean"
-                    >
-                      @for (c of finance.categories(); track c.id) {
-                        <ion-select-option [value]="c.id">{{ c.name }}</ion-select-option>
-                      }
-                    </ion-select>
-                  </div>
-
-                  <ion-button
-                    size="small"
-                    fill="outline"
-                    color="success"
-                    shape="round"
-                    (click)="onRealizeTransaction(tx.id)"
-                  >
-                    <ion-icon slot="start" name="checkmark-done-outline"></ion-icon>
-                    Efetivar
-                  </ion-button>
-                </div>
-              </div>
-            </ion-col>
-          }
-        </ion-row>
-      </ion-grid>
-    }
-
-    <!-- ABA 3: ADICIONAR NOVA RECEITA OU DESPESA COM SELECT DE CATEGORIA -->
-    @if (activeSegment() === 'add') {
-      <ion-grid class="ion-no-padding">
-        <ion-row class="ion-justify-content-center">
-          <ion-col size="12" sizeMd="10" sizeLg="8">
-            <div class="bgd-card add-form-card">
-              <div class="form-header">
-                <h3>Novo Lançamento Financeiro</h3>
-                <p>
-                  Cadastre uma despesa ou receita escolhendo a categoria no seletor (você pode criar novas categorias na aba Perfil).
-                </p>
-              </div>
-
-              <!-- Seletor Receita vs Despesa -->
-              <div class="type-toggle-row">
-                <button
-                  type="button"
-                  class="type-btn expense"
-                  [class.active]="formType() === 'expense'"
-                  (click)="onFormTypeChange('expense')"
-                >
-                  <ion-icon name="arrow-down-circle-outline"></ion-icon>
-                  Despesa / Gasto
-                </button>
-
-                <button
-                  type="button"
-                  class="type-btn income"
-                  [class.active]="formType() === 'income'"
-                  (click)="onFormTypeChange('income')"
-                >
-                  <ion-icon name="arrow-up-circle-outline"></ion-icon>
-                  Receita / Ganho
-                </button>
-              </div>
-
-              <div class="form-fields">
-                <ion-item lines="none" class="bgd-input-item">
-                  <ion-input
-                    label="Descrição (ex: Compra no iFood, Salário)"
-                    labelPlacement="stacked"
-                    placeholder="Digite o nome do gasto ou receita..."
-                    [ngModel]="formTitle()"
-                    (ngModelChange)="onTitleInput($event)"
-                  ></ion-input>
-                </ion-item>
-
-                <ion-row>
-                  <ion-col size="12" sizeSm="6">
-                    <ion-item lines="none" class="bgd-input-item">
-                      <ion-input
-                        label="Valor (R$)"
-                        labelPlacement="stacked"
-                        type="number"
-                        placeholder="0,00"
-                        [ngModel]="formAmount()"
-                        (ngModelChange)="formAmount.set($event)"
-                      ></ion-input>
-                    </ion-item>
-                  </ion-col>
-
-                  <ion-col size="12" sizeSm="6">
-                    <ion-item lines="none" class="bgd-input-item highlight-select">
-                      <ion-select
-                        label="Categoria (Select)"
-                        labelPlacement="stacked"
-                        interface="popover"
-                        [value]="formCategoryId()"
-                        (ionChange)="formCategoryId.set($event.detail.value)"
-                      >
-                        @for (cat of availableCategoriesForForm(); track cat.id) {
-                          <ion-select-option [value]="cat.id">
-                            {{ cat.name }}
-                          </ion-select-option>
-                        }
-                      </ion-select>
-                    </ion-item>
-                  </ion-col>
-                </ion-row>
-
-                <ion-row>
-                  <ion-col size="12" sizeSm="6">
-                    <ion-item lines="none" class="bgd-input-item">
-                      <ion-select
-                        label="Momento da Transação"
-                        labelPlacement="stacked"
-                        interface="popover"
-                        [value]="formTiming()"
-                        (ionChange)="formTiming.set($event.detail.value)"
-                      >
-                        <ion-select-option value="past">Já Realizada (Últimas)</ion-select-option>
-                        <ion-select-option value="upcoming">Seguinte / Futura (Agendada)</ion-select-option>
-                      </ion-select>
-                    </ion-item>
-                  </ion-col>
-
-                  <ion-col size="12" sizeSm="6">
-                    <ion-item lines="none" class="bgd-input-item">
-                      <ion-input
-                        label="Data"
-                        labelPlacement="stacked"
-                        type="date"
-                        [ngModel]="formDate()"
-                        (ngModelChange)="formDate.set($event)"
-                      ></ion-input>
-                    </ion-item>
-                  </ion-col>
-                </ion-row>
-
-                <ion-item lines="none" class="bgd-input-item">
-                  <ion-select
-                    label="Conta / Conexão Bancária"
-                    labelPlacement="stacked"
-                    interface="popover"
-                    [value]="formBankId()"
-                    (ionChange)="formBankId.set($event.detail.value)"
-                  >
-                    <ion-select-option value="manual">Carteira Manual (Sem banco)</ion-select-option>
-                    @for (b of finance.connectedBanks(); track b.id) {
-                      <ion-select-option [value]="b.id">{{ b.name }} (Conectado)</ion-select-option>
-                    }
-                  </ion-select>
-                </ion-item>
-
-                <ion-item lines="none" class="bgd-input-item">
-                  <ion-textarea
-                    label="Observações (opcional)"
-                    labelPlacement="stacked"
-                    placeholder="Detalhes adicionais sobre o lançamento..."
-                    [rows]="2"
-                    [ngModel]="formNotes()"
-                    (ngModelChange)="formNotes.set($event)"
-                  ></ion-textarea>
-                </ion-item>
-
-                <div class="shortcut-categories-tip">
-                  <ion-icon name="information-circle-outline"></ion-icon>
-                  <span>
-                    Quer criar ou remover uma categoria personalizada?
-                    <a routerLink="/tabs/tab3">Gerenciar Categorias no Perfil &rarr;</a>
-                  </span>
-                </div>
-
-                <ion-button
-                  expand="block"
-                  shape="round"
-                  size="large"
-                  [color]="formType() === 'income' ? 'success' : 'primary'"
-                  (click)="onSubmitNewTransaction()"
-                >
-                  <ion-icon slot="start" name="save-outline"></ion-icon>
-                  Salvar {{ formType() === 'income' ? 'Receita' : 'Despesa' }}
-                </ion-button>
-              </div>
-            </div>
-          </ion-col>
-        </ion-row>
-      </ion-grid>
-    }
-  </div>
-
-  <!-- Modal de Confirmação ao Excluir Transação -->
-  <ion-modal
-    [isOpen]="!!pendingDeleteTx()"
-    (didDismiss)="closeDeleteModal()"
-    class="delete-confirm-modal"
-  >
-    <ng-template>
-      <div class="modal-confirm-box">
-        <div class="modal-danger-icon">
-          <ion-icon name="trash-outline"></ion-icon>
-        </div>
-        <h3>Excluir Transação?</h3>
-        <p>Tem certeza que deseja excluir este lançamento? Esta ação não poderá ser desfeita.</p>
-
-        @if (pendingDeleteTx(); as txToDel) {
-          <div class="modal-tx-preview">
-            <strong>{{ txToDel.title }}</strong>
-            <span
-              [class.bgd-amount-income]="txToDel.type === 'income'"
-              [class.bgd-amount-expense]="txToDel.type === 'expense'"
+      <div class="controls-stack">
+        <!-- Barra de busca instantânea -->
+        <div class="search-shell">
+          <ion-icon name="search-outline" class="search-icon" aria-hidden="true"></ion-icon>
+          <input
+            type="search"
+            class="search-input"
+            aria-label="Buscar lançamentos por título, categoria, origem ou nota"
+            placeholder="Buscar estabelecimento, categoria, banco ou nota..."
+            [value]="searchQuery()"
+            (input)="onSearchInput($any($event.target).value)"
+          />
+          @if (searchQuery()) {
+            <button
+              type="button"
+              class="search-clear-btn"
+              aria-label="Limpar busca"
+              (click)="clearSearch()"
             >
-              {{ txToDel.type === 'income' ? '+' : '-' }}
-              {{ txToDel.amount | currency:'BRL':'symbol':'1.2-2' }}
+              <ion-icon name="close-circle-outline" aria-hidden="true"></ion-icon>
+            </button>
+          }
+        </div>
+
+        <!-- Filtros rápidos -->
+        <div class="chip-rail" role="group" aria-label="Filtros rápidos do extrato">
+          <button
+            type="button"
+            class="filter-chip"
+            [class.active]="filterMode() === 'all'"
+            (click)="setFilterMode('all')"
+          >
+            Todas
+          </button>
+
+          <button
+            type="button"
+            class="filter-chip chip-warning"
+            [class.active]="filterMode() === 'pending'"
+            (click)="setFilterMode('pending')"
+          >
+            <ion-icon name="sparkles-outline" aria-hidden="true"></ion-icon>
+            Revisar ({{ pastPendingCount() }})
+          </button>
+
+          <button
+            type="button"
+            class="filter-chip"
+            [class.active]="filterMode() === 'expense'"
+            (click)="setFilterMode('expense')"
+          >
+            Gastos
+          </button>
+
+          <button
+            type="button"
+            class="filter-chip"
+            [class.active]="filterMode() === 'income'"
+            (click)="setFilterMode('income')"
+          >
+            Entradas
+          </button>
+
+          <button
+            type="button"
+            class="filter-chip"
+            [class.active]="filterMode() === 'notification'"
+            (click)="setFilterMode('notification')"
+          >
+            <ion-icon name="notifications-outline" aria-hidden="true"></ion-icon>
+            Notificações
+          </button>
+
+          <button
+            type="button"
+            class="filter-chip"
+            [class.active]="filterMode() === 'ignored'"
+            (click)="setFilterMode('ignored')"
+          >
+            <ion-icon name="ban-outline" aria-hidden="true"></ion-icon>
+            Ignorados
+          </button>
+        </div>
+
+        <!-- Filtros compactos de origem -->
+        <div class="chip-rail source-rail" role="group" aria-label="Filtrar por origem">
+          <button
+            type="button"
+            class="source-filter-chip"
+            [class.active]="finance.sourceFilter() === 'all'"
+            (click)="setSourceFilter('all')"
+          >
+            Todas
+          </button>
+          @for (src of finance.availableSources(); track src) {
+            <button
+              type="button"
+              class="source-filter-chip"
+              [class.active]="finance.sourceFilter() === src"
+              (click)="setSourceFilter(src)"
+            >
+              <span
+                class="source-dot"
+                [style.background]="getSourceColor(src)"
+                aria-hidden="true"
+              ></span>
+              {{ src }}
+            </button>
+          }
+        </div>
+
+        <!-- Pill removível de categoria filtrada -->
+        @if (activeCategoryFilter(); as catFilter) {
+          <div class="active-cat-bar">
+            <span class="active-cat-pill" [style.border-color]="catFilter.color + '66'">
+              <span
+                class="cat-pill-dot"
+                [style.background]="catFilter.color"
+                aria-hidden="true"
+              ></span>
+              <span>Categoria: <strong>{{ catFilter.name }}</strong></span>
+              <button
+                type="button"
+                class="cat-pill-remove"
+                aria-label="Remover filtro de categoria"
+                (click)="clearCategoryFilter()"
+              >
+                <ion-icon name="close-outline" aria-hidden="true"></ion-icon>
+              </button>
             </span>
           </div>
         }
+      </div>
 
-        <div class="modal-confirm-actions">
-          <ion-button
-            expand="block"
-            fill="outline"
-            color="medium"
-            shape="round"
-            (click)="closeDeleteModal()"
-          >
-            Cancelar
-          </ion-button>
-          <ion-button
-            expand="block"
-            fill="solid"
-            color="danger"
-            shape="round"
-            (click)="confirmDeleteTransaction()"
-          >
-            <ion-icon slot="start" name="trash-outline"></ion-icon>
-            Sim, Excluir
-          </ion-button>
+      <!-- Timeline agrupada por dia -->
+      @if (groupedPastTransactions().length > 0) {
+        <div class="timeline-list">
+          @for (group of groupedPastTransactions(); track group.date) {
+            <section class="day-group">
+              <div class="day-header">
+                <h3 class="day-label">{{ group.label }}</h3>
+                <span
+                  class="day-subtotal"
+                  [class.positive]="group.hasActiveAmounts && group.netTotal > 0"
+                  [class.negative]="group.hasActiveAmounts && group.netTotal < 0"
+                  [class.privacy-blur]="finance.privacyMode()"
+                >
+                  {{ formatDaySubtotal(group) }}
+                </span>
+              </div>
+
+              <div class="bgd-card day-card">
+                @for (tx of group.transactions; track tx.id) {
+                  @let cat = finance.getCategoryById(tx.categoryId);
+                  @let sourceLabel = finance.resolveTransactionSourceLabel(tx);
+                  @let sourceColor = getSourceColor(sourceLabel, tx.bankId);
+                  <div
+                    class="tx-row"
+                    [class.is-ignored]="tx.isIgnored"
+                    [class.needs-review]="tx.needsReview && !tx.isIgnored"
+                  >
+                    <button
+                      type="button"
+                      class="tx-row-trigger"
+                      [attr.aria-label]="'Abrir detalhes de ' + tx.title"
+                      (click)="openTransactionDetail(tx)"
+                    >
+                      <div
+                        class="bgd-category-badge tx-cat-badge"
+                        [style.background]="cat.color + '1f'"
+                        [style.color]="cat.color"
+                        aria-hidden="true"
+                      >
+                        <ion-icon [name]="cat.icon || 'pricetag-outline'"></ion-icon>
+                      </div>
+
+                      <div class="tx-info">
+                        <div class="tx-title-row">
+                          <span class="tx-title">{{ tx.title }}</span>
+                        </div>
+
+                        <div class="tx-meta-row">
+                          <span class="tx-cat-name">{{ cat.name }}</span>
+                          <span class="tx-source-chip">
+                            <span
+                              class="source-dot"
+                              [style.background]="sourceColor"
+                              aria-hidden="true"
+                            ></span>
+                            {{ sourceLabel }}
+                          </span>
+                          @if (tx.isRecurring) {
+                            <span class="tx-badge badge-recurring">Fixo</span>
+                          }
+                          @if (tx.isRefund) {
+                            <span class="tx-badge badge-refund">Estorno</span>
+                          }
+                          @if (tx.isIgnored) {
+                            <span class="tx-badge badge-ignored">Ignorado</span>
+                          }
+                          @if (tx.source === 'import' || tx.reconciled) {
+                            <span class="tx-badge badge-statement">Extrato</span>
+                          }
+                          @if (tx.source === 'notification') {
+                            <span class="tx-badge badge-notification">Notificação</span>
+                          }
+                        </div>
+
+                        @if (tx.notes) {
+                          <p class="tx-note">{{ tx.notes }}</p>
+                        }
+                      </div>
+
+                      <div class="tx-amount-wrap">
+                        <span
+                          class="tx-amount"
+                          [class.amount-income]="tx.type === 'income' && !tx.isRefund"
+                          [class.amount-refund]="tx.isRefund"
+                          [class.amount-expense]="tx.type === 'expense' && !tx.isRefund"
+                          [class.privacy-blur]="finance.privacyMode()"
+                        >
+                          {{ formatTxAmount(tx) }}
+                        </span>
+                      </div>
+                    </button>
+
+                    <div class="tx-row-actions">
+                      @if (tx.needsReview && !tx.isIgnored) {
+                        <button
+                          type="button"
+                          class="tx-icon-btn confirm-btn"
+                          [attr.aria-label]="'Confirmar categoria ' + cat.name + ' para ' + tx.title"
+                          [title]="'Confirmar ' + cat.name"
+                          (click)="onConfirmSuggestion(tx)"
+                        >
+                          <ion-icon name="checkmark-outline" aria-hidden="true"></ion-icon>
+                        </button>
+                      }
+                      <button
+                        type="button"
+                        class="tx-icon-btn delete-btn"
+                        [attr.aria-label]="'Excluir lançamento ' + tx.title"
+                        title="Excluir lançamento"
+                        (click)="openDeleteModal(tx)"
+                      >
+                        <ion-icon name="trash-outline" aria-hidden="true"></ion-icon>
+                      </button>
+                    </div>
+                  </div>
+                }
+              </div>
+            </section>
+          }
+        </div>
+      } @else {
+        <!-- Empty state amigável -->
+        <div class="bgd-card empty-state-card">
+          <div class="empty-icon-box" aria-hidden="true">
+            <ion-icon [name]="hasActiveFilters() ? 'funnel-outline' : 'wallet-outline'"></ion-icon>
+          </div>
+          @if (hasActiveFilters()) {
+            <h3>Nenhum lançamento encontrado</h3>
+            <p>Nenhum item do extrato corresponde aos filtros ou termo de busca atuais.</p>
+            <ion-button
+              type="button"
+              fill="outline"
+              color="primary"
+              shape="round"
+              size="small"
+              (click)="clearFilters()"
+            >
+              Limpar filtros
+            </ion-button>
+          } @else {
+            <h3>Seu extrato ainda está vazio</h3>
+            <p>Adicione seu primeiro lançamento manual ou importe o extrato OFX/CSV do seu banco.</p>
+            <div class="empty-actions">
+              <ion-button
+                type="button"
+                fill="solid"
+                color="primary"
+                shape="round"
+                size="small"
+                (click)="activeSegment.set('add')"
+              >
+                <ion-icon slot="start" name="add-circle-outline" aria-hidden="true"></ion-icon>
+                Novo lançamento
+              </ion-button>
+              <ion-button
+                type="button"
+                fill="outline"
+                color="primary"
+                shape="round"
+                size="small"
+                (click)="openStatementImport()"
+              >
+                <ion-icon slot="start" name="cloud-upload-outline" aria-hidden="true"></ion-icon>
+                Importar extrato
+              </ion-button>
+            </div>
+          }
+        </div>
+      }
+    }
+
+    <!-- SUB-ABA 2: SEGUINTES (LANÇAMENTOS FUTUROS / PREVISTOS) -->
+    @if (activeSegment() === 'upcoming') {
+      <div class="upcoming-summary-card">
+        <div class="summary-metric">
+          <span>Despesas previstas</span>
+          <strong class="exp" [class.privacy-blur]="finance.privacyMode()">
+            {{ formatAmount(finance.upcomingExpenseTotal()) }}
+          </strong>
+        </div>
+        <div class="summary-divider" aria-hidden="true"></div>
+        <div class="summary-metric">
+          <span>Entradas previstas</span>
+          <strong class="inc" [class.privacy-blur]="finance.privacyMode()">
+            {{ formatAmount(finance.upcomingIncomeTotal()) }}
+          </strong>
         </div>
       </div>
-    </ng-template>
-  </ion-modal>
+
+      @if (finance.upcomingTransactions().length > 0) {
+        <div class="upcoming-list">
+          @for (tx of finance.upcomingTransactions(); track tx.id) {
+            @let cat = finance.getCategoryById(tx.categoryId);
+            @let sourceLabel = finance.resolveTransactionSourceLabel(tx);
+            @let sourceColor = getSourceColor(sourceLabel, tx.bankId);
+            <div
+              class="bgd-card upcoming-card"
+              [class.is-ignored]="tx.isIgnored"
+              [class.needs-review]="tx.needsReview && !tx.isIgnored"
+            >
+              @if (tx.needsReview && !tx.isIgnored) {
+                <div class="smart-suggestion-bar">
+                  <div class="suggestion-copy">
+                    <ion-icon name="sparkles-outline" aria-hidden="true"></ion-icon>
+                    <span>Sugestão: <strong>{{ cat.name }}</strong></span>
+                  </div>
+                  <ion-button
+                    type="button"
+                    size="small"
+                    color="success"
+                    shape="round"
+                    class="suggestion-confirm-btn"
+                    [attr.aria-label]="'Confirmar categoria ' + cat.name + ' para ' + tx.title"
+                    (click)="onConfirmSuggestion(tx)"
+                  >
+                    <ion-icon slot="start" name="checkmark-outline" aria-hidden="true"></ion-icon>
+                    Confirmar
+                  </ion-button>
+                </div>
+              }
+
+              <div class="upcoming-main">
+                <button
+                  type="button"
+                  class="tx-row-trigger upcoming-trigger"
+                  [attr.aria-label]="'Editar lançamento futuro ' + tx.title"
+                  (click)="openTransactionDetail(tx)"
+                >
+                  <div
+                    class="bgd-category-badge tx-cat-badge"
+                    [style.background]="cat.color + '1f'"
+                    [style.color]="cat.color"
+                    aria-hidden="true"
+                  >
+                    <ion-icon [name]="cat.icon || 'pricetag-outline'"></ion-icon>
+                  </div>
+
+                  <div class="tx-info">
+                    <div class="tx-title-row">
+                      <span class="tx-title">{{ tx.title }}</span>
+                    </div>
+
+                    <div class="tx-meta-row">
+                      <ion-badge color="tertiary" class="upcoming-date-badge">
+                        Previsto {{ formatShortDate(tx.date) }}
+                      </ion-badge>
+                      <span class="tx-cat-name">{{ cat.name }}</span>
+                      <span class="tx-source-chip">
+                        <span
+                          class="source-dot"
+                          [style.background]="sourceColor"
+                          aria-hidden="true"
+                        ></span>
+                        {{ sourceLabel }}
+                      </span>
+                      @if (tx.isRecurring) {
+                        <span class="tx-badge badge-recurring">Fixo</span>
+                      }
+                      @if (tx.isIgnored) {
+                        <span class="tx-badge badge-ignored">Ignorado</span>
+                      }
+                    </div>
+
+                    @if (tx.notes) {
+                      <p class="tx-note">{{ tx.notes }}</p>
+                    }
+                  </div>
+
+                  <div class="tx-amount-wrap">
+                    <span
+                      class="tx-amount"
+                      [class.amount-income]="tx.type === 'income' && !tx.isRefund"
+                      [class.amount-refund]="tx.isRefund"
+                      [class.amount-expense]="tx.type === 'expense' && !tx.isRefund"
+                      [class.privacy-blur]="finance.privacyMode()"
+                    >
+                      {{ formatTxAmount(tx) }}
+                    </span>
+                  </div>
+                </button>
+              </div>
+
+              <div class="upcoming-footer">
+                <ion-button
+                  type="button"
+                  size="small"
+                  fill="outline"
+                  color="primary"
+                  shape="round"
+                  class="realize-btn"
+                  [attr.aria-label]="'Efetivar lançamento ' + tx.title"
+                  (click)="onRealizeTransaction(tx.id)"
+                >
+                  <ion-icon slot="start" name="checkmark-done-outline" aria-hidden="true"></ion-icon>
+                  Efetivar
+                </ion-button>
+
+                <button
+                  type="button"
+                  class="tx-icon-btn delete-btn"
+                  [attr.aria-label]="'Excluir lançamento futuro ' + tx.title"
+                  title="Excluir lançamento"
+                  (click)="openDeleteModal(tx)"
+                >
+                  <ion-icon name="trash-outline" aria-hidden="true"></ion-icon>
+                </button>
+              </div>
+            </div>
+          }
+        </div>
+      } @else {
+        <div class="bgd-card empty-state-card">
+          <div class="empty-icon-box" aria-hidden="true">
+            <ion-icon name="calendar-outline"></ion-icon>
+          </div>
+          <h3>Nenhum lançamento previsto</h3>
+          <p>Agende assinaturas, boletos ou receitas futuras para acompanhar sua previsão de caixa.</p>
+          <ion-button
+            type="button"
+            fill="solid"
+            color="primary"
+            shape="round"
+            size="small"
+            (click)="openAddUpcoming()"
+          >
+            <ion-icon slot="start" name="add-circle-outline" aria-hidden="true"></ion-icon>
+            Agendar lançamento
+          </ion-button>
+        </div>
+      }
+    }
+
+    <!-- SUB-ABA 3: + LANÇAR (FORMULÁRIO COM PREDIÇÃO AO VIVO) -->
+    @if (activeSegment() === 'add') {
+      <div class="add-form-wrap">
+        <form class="bgd-card add-form-card" (ngSubmit)="submitNewTransaction()" novalidate>
+          <div class="form-header">
+            <h3>Novo Lançamento</h3>
+            <p>Registre uma despesa ou entrada com classificação inteligente automática.</p>
+          </div>
+
+          <!-- Toggle Despesa | Entrada -->
+          <div class="toggle-grid" role="group" aria-label="Tipo de lançamento">
+            <button
+              type="button"
+              class="toggle-pill expense"
+              [class.active]="formType() === 'expense'"
+              [attr.aria-pressed]="formType() === 'expense'"
+              (click)="onFormTypeChange('expense')"
+            >
+              <ion-icon name="arrow-down-circle-outline" aria-hidden="true"></ion-icon>
+              Despesa
+            </button>
+
+            <button
+              type="button"
+              class="toggle-pill income"
+              [class.active]="formType() === 'income'"
+              [attr.aria-pressed]="formType() === 'income'"
+              (click)="onFormTypeChange('income')"
+            >
+              <ion-icon name="arrow-up-circle-outline" aria-hidden="true"></ion-icon>
+              Entrada
+            </button>
+          </div>
+
+          <!-- Toggle Já aconteceu | Futuro/Previsto -->
+          <div class="toggle-grid timing-grid" role="group" aria-label="Momento do lançamento">
+            <button
+              type="button"
+              class="toggle-pill timing"
+              [class.active]="formTiming() === 'past'"
+              [attr.aria-pressed]="formTiming() === 'past'"
+              (click)="onFormTimingChange('past')"
+            >
+              <ion-icon name="time-outline" aria-hidden="true"></ion-icon>
+              Já aconteceu
+            </button>
+
+            <button
+              type="button"
+              class="toggle-pill timing"
+              [class.active]="formTiming() === 'upcoming'"
+              [attr.aria-pressed]="formTiming() === 'upcoming'"
+              (click)="onFormTimingChange('upcoming')"
+            >
+              <ion-icon name="calendar-outline" aria-hidden="true"></ion-icon>
+              Futuro / Previsto
+            </button>
+          </div>
+
+          <div class="form-fields">
+            <!-- Título / Estabelecimento -->
+            <div class="field-group">
+              <label class="field-label" for="add-tx-title">Título / Estabelecimento</label>
+              <div class="input-shell">
+                <ion-input
+                  id="add-tx-title"
+                  aria-label="Título ou estabelecimento"
+                  type="text"
+                  [maxlength]="120"
+                  placeholder="Ex: iFood, Uber, Mercado, Salário..."
+                  [value]="formTitle()"
+                  (ionInput)="onTitleInput($event.detail.value)"
+                ></ion-input>
+              </div>
+
+              @if (livePrediction(); as pred) {
+                <button
+                  type="button"
+                  class="prediction-chip"
+                  (click)="onApplyLivePrediction()"
+                >
+                  <ion-icon name="sparkles-outline" aria-hidden="true"></ion-icon>
+                  <span>Sugerido automaticamente: <strong>{{ pred.categoryName }}</strong></span>
+                </button>
+              }
+            </div>
+
+            <!-- Valor + Data -->
+            <div class="two-col-grid">
+              <div class="field-group">
+                <label class="field-label" for="add-tx-amount">Valor (R$)</label>
+                <div class="input-shell amount-shell">
+                  <span class="amount-prefix" aria-hidden="true">R$</span>
+                  <ion-input
+                    id="add-tx-amount"
+                    aria-label="Valor em reais"
+                    type="text"
+                    inputmode="decimal"
+                    autocomplete="off"
+                    placeholder="0,00"
+                    [value]="formAmount()"
+                    (ionInput)="onAmountInput($event.detail.value)"
+                  ></ion-input>
+                </div>
+              </div>
+
+              <div class="field-group">
+                <label class="field-label" for="add-tx-date">Data</label>
+                <div class="input-shell">
+                  <ion-input
+                    id="add-tx-date"
+                    aria-label="Data do lançamento"
+                    type="date"
+                    [value]="formDate()"
+                    (ionInput)="formDate.set($event.detail.value ?? '')"
+                  ></ion-input>
+                </div>
+              </div>
+            </div>
+
+            <!-- Origem + Categoria -->
+            <div class="two-col-grid">
+              <div class="field-group">
+                <label class="field-label" for="add-tx-source">Origem</label>
+                <div class="input-shell select-shell">
+                  <ion-select
+                    id="add-tx-source"
+                    aria-label="Origem do lançamento"
+                    interface="popover"
+                    [value]="formSourceApp()"
+                    (ionChange)="formSourceApp.set($event.detail.value ?? 'Manual')"
+                  >
+                    @for (src of formSourceOptions(); track src) {
+                      <ion-select-option [value]="src">{{ src }}</ion-select-option>
+                    }
+                  </ion-select>
+                </div>
+              </div>
+
+              <div class="field-group">
+                <label class="field-label" for="add-tx-category">Categoria</label>
+                <div class="input-shell select-shell highlight-select">
+                  <ion-select
+                    id="add-tx-category"
+                    aria-label="Categoria do lançamento"
+                    interface="popover"
+                    [value]="formCategoryId()"
+                    (ionChange)="onFormCategoryChange($event.detail.value)"
+                  >
+                    @for (cat of availableCategoriesForForm(); track cat.id) {
+                      <ion-select-option [value]="cat.id">{{ cat.name }}</ion-select-option>
+                    }
+                  </ion-select>
+                </div>
+              </div>
+            </div>
+
+            <!-- Nota opcional -->
+            <div class="field-group">
+              <label class="field-label" for="add-tx-notes">Nota (opcional)</label>
+              <div class="input-shell textarea-shell">
+                <ion-textarea
+                  id="add-tx-notes"
+                  aria-label="Nota opcional"
+                  placeholder="Detalhes adicionais sobre o lançamento..."
+                  [rows]="2"
+                  [maxlength]="200"
+                  [value]="formNotes()"
+                  (ionInput)="formNotes.set($event.detail.value ?? '')"
+                ></ion-textarea>
+              </div>
+            </div>
+
+            <!-- Toggle Gasto recorrente / assinatura -->
+            <div class="recurring-toggle-box">
+              <div class="recurring-copy">
+                <strong>
+                  <ion-icon name="repeat-outline" aria-hidden="true"></ion-icon>
+                  Gasto recorrente / assinatura
+                </strong>
+                <span>Destaca este lançamento nos seus custos fixos mensais</span>
+              </div>
+              <ion-toggle
+                color="primary"
+                aria-label="Gasto recorrente ou assinatura"
+                [checked]="formIsRecurring()"
+                (ionChange)="formIsRecurring.set($event.detail.checked)"
+              ></ion-toggle>
+            </div>
+
+            <div class="shortcut-categories-tip">
+              <ion-icon name="information-circle-outline" aria-hidden="true"></ion-icon>
+              <span>
+                Precisa criar ou editar categorias?
+                <a routerLink="/tabs/tab3">Gerenciar no Perfil &rarr;</a>
+              </span>
+            </div>
+
+            <ion-button
+              type="submit"
+              expand="block"
+              shape="round"
+              size="large"
+              color="primary"
+              class="submit-btn"
+            >
+              <ion-icon slot="start" name="save-outline" aria-hidden="true"></ion-icon>
+              Salvar {{ formType() === 'income' ? 'Entrada' : 'Despesa' }}
+            </ion-button>
+          </div>
+        </form>
+      </div>
+    }
+  </div>
 
   <ion-toast
     [isOpen]="toastOpen()"

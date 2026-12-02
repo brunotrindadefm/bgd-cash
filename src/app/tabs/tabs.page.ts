@@ -1,4 +1,4 @@
-import { Component, EnvironmentInjector, inject } from '@angular/core';
+import { Component, inject } from '@angular/core';
 import {
   IonBadge,
   IonIcon,
@@ -7,6 +7,12 @@ import {
   IonTabButton,
   IonTabs,
 } from '@ionic/angular';
+import { addIcons } from 'ionicons';
+import {
+  pieChartOutline,
+  settingsOutline,
+  swapHorizontalOutline,
+} from 'ionicons/icons';
 import { FinanceService } from '../services/finance.service';
 
 @Component({
@@ -16,6 +22,13 @@ import { FinanceService } from '../services/finance.service';
   imports: [IonTabs, IonTabBar, IonTabButton, IonIcon, IonLabel, IonBadge],
 })
 export class TabsPage {
-  public environmentInjector = inject(EnvironmentInjector);
   public readonly finance = inject(FinanceService);
+
+  constructor() {
+    addIcons({
+      'pie-chart-outline': pieChartOutline,
+      'swap-horizontal-outline': swapHorizontalOutline,
+      'settings-outline': settingsOutline,
+    });
+  }
 }

@@ -1,112 +1,661 @@
 <ion-header [translucent]="true">
   <ion-toolbar>
     <ion-buttons slot="start">
-      <ion-back-button defaultHref="/tabs/tab1" text="Voltar"></ion-back-button>
+      <ion-back-button defaultHref="/tabs/tab3" text="Voltar"></ion-back-button>
     </ion-buttons>
-    <ion-title>Conexão Bancária • Open Finance</ion-title>
+    <ion-title>Central de Captura</ion-title>
+    <ion-buttons slot="end">
+      <ion-button
+        type="button"
+        fill="clear"
+        color="primary"
+        aria-label="Atualizar status da captura"
+        [disabled]="refreshingStatus()"
+        (click)="onRefreshStatus()"
+      >
+        <ion-icon slot="icon-only" name="refresh-outline" aria-hidden="true"></ion-icon>
+      </ion-button>
+    </ion-buttons>
   </ion-toolbar>
 </ion-header>
 
 <ion-content [fullscreen]="true">
   <div class="bgd-container ion-padding">
-    <!-- Banner Ilustrado Open Finance -->
-    <div class="bgd-card open-finance-hero">
-      <ion-grid class="ion-no-padding">
-        <ion-row class="ion-align-items-center">
-          <ion-col size="12" sizeMd="6">
-            <span class="security-pill">
-              <ion-icon name="shield-checkmark-outline"></ion-icon>
-              Criptografia Ponta a Ponta • Banco Central
-            </span>
-            <h2>Conecte seu Banco ao BGD Cash</h2>
-            <p>
-              Importe automaticamente suas últimas transações e os lançamentos seguintes (como compras no <strong>iFood</strong>, <strong>Uber</strong> e assinaturas) para decidir a categoria de cada gasto com 1 toque.
-            </p>
-            <div class="hero-actions">
-              <ion-button shape="round" color="primary" (click)="onSyncNow()">
-                <ion-icon slot="start" name="sync-outline"></ion-icon>
-                Sincronizar Extrato Agora
-              </ion-button>
+    <!-- HERO: STATUS DA CAPTURA NATIVA -->
+    <section class="capture-hero" aria-label="Status da captura automática">
+      <div class="hero-top-row">
+        <span class="env-pill">
+          <ion-icon
+            [name]="isNative() ? 'phone-portrait-outline' : 'wifi-outline'"
+            aria-hidden="true"
+          ></ion-icon>
+          @if (isNative()) {
+            <span>APK Android • {{ status().deviceModel || 'Dispositivo Android' }}</span>
+          } @else {
+            <span>Navegador / PWA • Modo Simulação</span>
+          }
+        </span>
 
-              <ion-button shape="round" fill="outline" color="secondary" routerLink="/tabs/tab2">
-                Ver Transações Importadas
-                <ion-icon slot="end" name="arrow-forward-outline"></ion-icon>
-              </ion-button>
+        <span class="shield-pill">
+          <ion-icon name="shield-checkmark-outline" aria-hidden="true"></ion-icon>
+          <span>Anti-duplicidade 90s + Filtro Anti-Promoções</span>
+        </span>
+      </div>
+
+      <div class="hero-main-row">
+        <div class="hero-copy">
+          <h1>Central de Captura Android</h1>
+          <p>
+            Capture compras no cartão, Pix e benefícios direto das notificações dos seus bancos — sem senhas bancárias e com classificação automática.
+          </p>
+        </div>
+
+        <div class="hero-toggle-box">
+          <div class="toggle-meta">
+            <strong>
+              {{ status().captureEnabled ? 'Captura Ativa' : 'Captura Pausada' }}
+            </strong>
+            <span>
+              {{ isNative() ? 'Escuta em segundo plano' : 'Requer APK Android' }}
+            </span>
+          </div>
+          <ion-toggle
+            aria-label="Ativar ou desativar captura automática de notificações"
+            [checked]="status().captureEnabled"
+            [disabled]="!isNative() || togglingCapture()"
+            (ionChange)="onToggleCapture($event.detail.checked)"
+          ></ion-toggle>
+        </div>
+      </div>
+
+      @if (!isNative()) {
+        <div class="web-capture-note" role="note">
+          <ion-icon name="information-circle-outline" aria-hidden="true"></ion-icon>
+          <span>
+            No navegador/PWA o switch nativo fica desabilitado porque apenas o Android permite ler notificações do sistema. Use o
+            <strong>Simulador ao Vivo</strong> abaixo para testar o parser em tempo real!
+          </span>
+        </div>
+      }
+
+      <div class="hero-stats-grid">
+        <div class="hero-stat">
+          <ion-icon name="phone-portrait-outline" aria-hidden="true"></ion-icon>
+          <div>
+            <span>Dispositivo</span>
+            <strong>{{ status().deviceModel || (isNative() ? 'Android' : 'Web / PWA') }}</strong>
+          </div>
+        </div>
+
+        <div class="hero-stat">
+          <ion-icon name="time-outline" aria-hidden="true"></ion-icon>
+          <div>
+            <span>Última captura</span>
+            <strong>{{ lastCaptureLabel() }}</strong>
+          </div>
+        </div>
+
+        <div class="hero-stat">
+          <ion-icon name="pulse-outline" aria-hidden="true"></ion-icon>
+          <div>
+            <span>Encaminhadas</span>
+            <strong>{{ status().forwardedCount }}</strong>
+          </div>
+        </div>
+
+        <div class="hero-stat">
+          <ion-icon name="layers-outline" aria-hidden="true"></ion-icon>
+          <div>
+            <span>Apps ativos</span>
+            <strong>{{ status().monitoredPackages.length }}</strong>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- PERMISSÕES & CONEXÃO EM 1 TOQUE -->
+    <div class="bgd-section-header">
+      <div>
+        <h2>Permissões &amp; Conexão em 1 Toque</h2>
+        <p>
+          @if (isNative()) {
+            Configure as 3 etapas abaixo para garantir captura confiável com a tela bloqueada
+          } @else {
+            Prévia das permissões exigidas no APK Android para captura em segundo plano
+          }
+        </p>
+      </div>
+      @if (!isNative()) {
+        <ion-badge color="medium">Preview Web</ion-badge>
+      }
+    </div>
+
+    <ion-grid class="ion-no-padding section-grid">
+      <ion-row>
+        <ion-col size="12" sizeMd="4" class="col-pad">
+          <div class="bgd-card perm-card">
+            <div class="perm-top">
+              <div class="perm-icon">
+                <ion-icon name="notifications-outline" aria-hidden="true"></ion-icon>
+              </div>
+              <ion-badge [color]="status().notificationAccessGranted ? 'success' : 'warning'">
+                {{ status().notificationAccessGranted ? 'Ativo' : 'Pendente' }}
+              </ion-badge>
+            </div>
+            <h3>Acesso a Notificações</h3>
+            <p>
+              Permite que o BGD Cash leia avisos de compras e Pix apenas dos bancos selecionados.
+            </p>
+            <ion-button
+              type="button"
+              expand="block"
+              shape="round"
+              size="small"
+              [fill]="status().notificationAccessGranted ? 'outline' : 'solid'"
+              color="primary"
+              [disabled]="!isNative()"
+              aria-label="Configurar acesso a notificações no Android"
+              (click)="onOpenNotificationSettings()"
+            >
+              Configurar
+            </ion-button>
+          </div>
+        </ion-col>
+
+        <ion-col size="12" sizeMd="4" class="col-pad">
+          <div class="bgd-card perm-card">
+            <div class="perm-top">
+              <div class="perm-icon">
+                <ion-icon name="battery-charging-outline" aria-hidden="true"></ion-icon>
+              </div>
+              <ion-badge [color]="status().batteryOptimizationIgnored ? 'success' : 'warning'">
+                {{ status().batteryOptimizationIgnored ? 'Otimizado' : 'Restrito' }}
+              </ion-badge>
+            </div>
+            <h3>Bateria sem Restrição</h3>
+            <p>
+              Impede que o sistema suspenda o serviço de escuta quando o app está fechado.
+            </p>
+            <span class="oem-tip">
+              Dica One UI (Samsung) / Xiaomi: marque como "Sem restrições" e habilite início automático.
+            </span>
+            <ion-button
+              type="button"
+              expand="block"
+              shape="round"
+              size="small"
+              [fill]="status().batteryOptimizationIgnored ? 'outline' : 'solid'"
+              color="primary"
+              [disabled]="!isNative()"
+              aria-label="Liberar restrição de bateria no Android"
+              (click)="onOpenBatterySettings()"
+            >
+              Liberar
+            </ion-button>
+          </div>
+        </ion-col>
+
+        <ion-col size="12" sizeMd="4" class="col-pad">
+          <div class="bgd-card perm-card">
+            <div class="perm-top">
+              <div class="perm-icon">
+                <ion-icon name="cloud-done-outline" aria-hidden="true"></ion-icon>
+              </div>
+              <ion-badge [color]="status().hasAuthSession ? 'success' : 'warning'">
+                {{ status().hasAuthSession ? 'Ativa' : 'Pendente' }}
+              </ion-badge>
+            </div>
+            <h3>Sessão Firebase em Background</h3>
+            <p>
+              Mantém suas credenciais sincronizadas com o worker nativo para enviar lançamentos à nuvem.
+            </p>
+            <ion-button
+              type="button"
+              expand="block"
+              shape="round"
+              size="small"
+              [fill]="status().hasAuthSession ? 'outline' : 'solid'"
+              color="primary"
+              [disabled]="!isNative() || syncingSession()"
+              aria-label="Sincronizar sessão Firebase em segundo plano"
+              (click)="onSyncFirebaseSession()"
+            >
+              <ion-icon slot="start" name="sync-outline" aria-hidden="true"></ion-icon>
+              {{ syncingSession() ? 'Sincronizando...' : 'Sincronizar sessão' }}
+            </ion-button>
+          </div>
+        </ion-col>
+      </ion-row>
+    </ion-grid>
+
+    @if (!isNative()) {
+      <div class="bgd-card apk-guide-card">
+        <div class="apk-guide-header">
+          <ion-icon name="download-outline" aria-hidden="true"></ion-icon>
+          <div>
+            <h3>Como ativar a captura real no seu Android</h3>
+            <p>A Web/PWA funciona completa para gestão, relatórios e importação OFX/CSV. Para leitura automática de push:</p>
+          </div>
+        </div>
+        <ol class="apk-steps">
+          <li>Instale o <strong>APK BGD Cash Android</strong> no celular e entre com sua conta Firebase.</li>
+          <li>Abra <strong>Ajustes &rarr; Central de Captura</strong> e conceda <em>Acesso a Notificações</em> e <em>Bateria sem Restrição</em>.</li>
+          <li>Ligue o switch no topo e marque seus bancos abaixo — seus gastos aparecerão automaticamente no app.</li>
+        </ol>
+      </div>
+    }
+
+    <!-- DIAGNÓSTICO DE SYNC -->
+    <div class="bgd-card diag-card" aria-label="Diagnóstico de sincronização">
+      <div class="diag-header">
+        <div>
+          <h3>Diagnóstico de Sync</h3>
+          <p>Acompanhamento da fila nativa de envio ao Firestore</p>
+        </div>
+        <ion-badge [color]="syncStatusColor()">{{ syncStatusLabel() }}</ion-badge>
+      </div>
+
+      <div class="diag-metrics">
+        <div class="diag-metric">
+          <span>Último status</span>
+          <strong>{{ syncStatusLabel() }}</strong>
+        </div>
+        <div class="diag-metric">
+          <span>Fila local pendente</span>
+          <strong>{{ status().pendingLocalCount }}</strong>
+        </div>
+        <div class="diag-metric">
+          <span>Aguardando reenvio</span>
+          <strong [class.danger-val]="status().deadLetterCount > 0">
+            {{ status().deadLetterCount }}
+          </strong>
+        </div>
+      </div>
+
+      @if (status().deadLetterCount > 0) {
+        <div class="diag-action-row">
+          <ion-button
+            type="button"
+            shape="round"
+            size="small"
+            color="warning"
+            [disabled]="!isNative() || replayingQueue()"
+            (click)="onReplayDeadLetter()"
+          >
+            <ion-icon slot="start" name="refresh-outline" aria-hidden="true"></ion-icon>
+            {{ replayingQueue() ? 'Reenviando...' : 'Reenviar fila' }}
+          </ion-button>
+        </div>
+      }
+
+      @if (status().lastSyncError; as syncErr) {
+        <div class="sync-error-alert" role="alert">
+          <ion-icon name="alert-circle-outline" aria-hidden="true"></ion-icon>
+          <div>
+            <strong>Último erro de sincronização</strong>
+            <span>{{ syncErr }}</span>
+          </div>
+        </div>
+      }
+    </div>
+
+    <!-- APPS MONITORADOS -->
+    <div class="bgd-section-header">
+      <div>
+        <h2>Apps Monitorados</h2>
+        <p>Somente notificações dos aplicativos ativados abaixo são analisadas</p>
+      </div>
+      <ion-badge color="primary">{{ monitoredChips().length }} ativos</ion-badge>
+    </div>
+
+    <div class="bgd-card apps-card">
+      <div class="chips-section">
+        <span class="subsection-label">Ativos no momento</span>
+        @if (monitoredChips().length === 0) {
+          <p class="empty-inline">
+            Nenhum aplicativo monitorado. Ative pelo menos um banco na lista abaixo.
+          </p>
+        } @else {
+          <div class="monitored-chips-row">
+            @for (chip of monitoredChips(); track chip.packageName) {
+              <span class="app-chip">
+                <span
+                  class="chip-dot"
+                  [style.background]="chip.color"
+                  aria-hidden="true"
+                ></span>
+                <span>{{ chip.label }}</span>
+                <button
+                  type="button"
+                  class="chip-remove-btn"
+                  [attr.aria-label]="'Remover ' + chip.label + ' dos apps monitorados'"
+                  (click)="onRemoveMonitoredChip(chip.packageName, chip.label)"
+                >
+                  <ion-icon name="close-outline" aria-hidden="true"></ion-icon>
+                </button>
+              </span>
+            }
+          </div>
+        }
+      </div>
+
+      <div class="apps-toolbar">
+        <div class="search-shell">
+          <ion-icon name="search-outline" aria-hidden="true"></ion-icon>
+          <ion-input
+            aria-label="Buscar banco ou aplicativo instalado"
+            type="text"
+            placeholder="Buscar banco, carteira ou pacote Android..."
+            [value]="appSearch()"
+            (ionInput)="onAppSearchInput($event.detail.value)"
+          ></ion-input>
+          @if (appSearch()) {
+            <button
+              type="button"
+              class="clear-btn"
+              aria-label="Limpar busca de aplicativos"
+              (click)="onClearAppSearch()"
+            >
+              <ion-icon name="close-outline" aria-hidden="true"></ion-icon>
+            </button>
+          }
+        </div>
+
+        @if (extraInstalledCount() > 0) {
+          <div class="scope-pills" role="tablist" aria-label="Filtrar lista de aplicativos">
+            <button
+              type="button"
+              role="tab"
+              class="scope-pill"
+              [class.active]="appScope() === 'presets'"
+              [attr.aria-selected]="appScope() === 'presets'"
+              (click)="appScope.set('presets')"
+            >
+              Bancos BR (15)
+            </button>
+            <button
+              type="button"
+              role="tab"
+              class="scope-pill"
+              [class.active]="appScope() === 'all'"
+              [attr.aria-selected]="appScope() === 'all'"
+              (click)="appScope.set('all')"
+            >
+              Todos instalados ({{ allAppOptions().length }})
+            </button>
+          </div>
+        }
+      </div>
+
+      @if (filteredApps().length === 0) {
+        <p class="empty-inline">Nenhum aplicativo encontrado para "{{ appSearch() }}".</p>
+      } @else {
+        <div class="apps-list">
+          @for (app of filteredApps(); track app.packageName) {
+            @let active = isPackageMonitored(app.packageName);
+            <div class="app-row" [class.active-row]="active">
+              <div
+                class="app-avatar"
+                [style.background]="app.color"
+                aria-hidden="true"
+              >
+                {{ app.shortName }}
+              </div>
+              <div class="app-meta">
+                <div class="app-title-line">
+                  <strong>{{ app.label }}</strong>
+                  @if (app.isPreset) {
+                    <span class="preset-tag">Banco BR</span>
+                  }
+                </div>
+                <span class="pkg-name">{{ app.packageName }}</span>
+              </div>
+              <ion-toggle
+                [aria-label]="'Monitorar notificações de ' + app.label"
+                [checked]="active"
+                (ionChange)="onToggleAppPackage(app.packageName, app.label, $event.detail.checked)"
+              ></ion-toggle>
+            </div>
+          }
+        </div>
+      }
+    </div>
+
+    <!-- SIMULADOR DE NOTIFICAÇÃO AO VIVO -->
+    <div class="bgd-section-header">
+      <div>
+        <h2>Simulador de Notificação ao Vivo</h2>
+        <p>Teste o parser real de notificações bancárias e o filtro anti-promoções direto aqui</p>
+      </div>
+      <ion-badge color="success">Web &amp; Android</ion-badge>
+    </div>
+
+    <section class="bgd-card simulator-card" aria-label="Simulador de notificação bancária">
+      <div class="examples-block">
+        <span class="subsection-label">Exemplos rápidos (1 clique para preencher)</span>
+        <div class="examples-row">
+          @for (ex of quickExamples; track ex.id) {
+            <button
+              type="button"
+              class="example-pill"
+              (click)="onSelectQuickExample(ex)"
+            >
+              <ion-icon [name]="ex.icon" aria-hidden="true"></ion-icon>
+              <span>{{ ex.label }}</span>
+            </button>
+          }
+        </div>
+      </div>
+
+      <ion-grid class="ion-no-padding">
+        <ion-row>
+          <ion-col size="12" sizeMd="5" class="col-pad-sm">
+            <label class="field-label" for="sim-bank-select">Banco / Aplicativo</label>
+            <div class="field-shell">
+              <ion-select
+                id="sim-bank-select"
+                aria-label="Selecionar banco ou aplicativo do simulador"
+                interface="popover"
+                [value]="simApp()"
+                (ionChange)="onSimAppChange($event.detail.value)"
+              >
+                @for (bankOpt of simulatorBankOptions; track bankOpt) {
+                  <ion-select-option [value]="bankOpt">{{ bankOpt }}</ion-select-option>
+                }
+              </ion-select>
             </div>
           </ion-col>
 
-          <ion-col size="12" sizeMd="6" class="banner-img-col">
-            <img
-              src="assets/open-finance-banner.svg"
-              alt="Ilustração Conexão Open Finance BGD Cash"
-              class="of-illustration"
-            />
+          <ion-col size="12" sizeMd="7" class="col-pad-sm">
+            <label class="field-label" for="sim-title-input">Título da notificação</label>
+            <div class="field-shell">
+              <ion-input
+                id="sim-title-input"
+                aria-label="Título da notificação simulada"
+                type="text"
+                placeholder="Ex: Compra aprovada, Pix recebido..."
+                [value]="simTitle()"
+                (ionInput)="onSimTitleInput($event.detail.value)"
+              ></ion-input>
+            </div>
+          </ion-col>
+
+          <ion-col size="12" class="col-pad-sm">
+            <label class="field-label" for="sim-text-input">Texto da notificação</label>
+            <div class="field-shell textarea-shell">
+              <ion-textarea
+                id="sim-text-input"
+                aria-label="Texto da notificação simulada"
+                [rows]="3"
+                placeholder="Ex: Compra no crédito de R$ 64,90 aprovada em IFOOD *RESTAURANTE..."
+                [value]="simText()"
+                (ionInput)="onSimTextInput($event.detail.value)"
+              ></ion-textarea>
+            </div>
           </ion-col>
         </ion-row>
       </ion-grid>
-    </div>
 
-    <div class="bgd-section-header">
-      <div>
-        <h2>Instituições Financeiras Disponíveis</h2>
-        <p>Ative ou desative a sincronização automática de cada conta</p>
+      <div class="sim-actions">
+        <ion-button
+          type="button"
+          shape="round"
+          fill="outline"
+          color="primary"
+          [disabled]="simBusy()"
+          (click)="onTestParser()"
+        >
+          <ion-icon slot="start" name="play-outline" aria-hidden="true"></ion-icon>
+          Testar Parser
+        </ion-button>
+
+        <ion-button
+          type="button"
+          shape="round"
+          fill="solid"
+          color="primary"
+          [disabled]="simBusy()"
+          (click)="onSaveSimulatedTransaction()"
+        >
+          <ion-icon slot="start" name="save-outline" aria-hidden="true"></ion-icon>
+          Salvar como Lançamento Real
+        </ion-button>
       </div>
-      <ion-badge color="success">{{ finance.connectedBanks().length }} Conectados</ion-badge>
-    </div>
 
-    <ion-grid class="ion-no-padding">
-      <ion-row>
-        @for (bank of finance.banks(); track bank.id) {
-          <ion-col size="12" sizeMd="6" class="bank-col">
-            <div class="bgd-card bank-card" [class.connected]="bank.connected">
-              <div class="bank-top">
-                <div class="bank-logo-circle" [style.background]="bank.color">
-                  {{ bank.shortName }}
-                </div>
+      <!-- RESULTADO ESTRUTURADO AO VIVO -->
+      @if (simResult(); as res) {
+        <div
+          class="sim-result-box"
+          [class.discarded]="!res.parsed"
+          [class.ignored-bill]="res.parsed?.isIgnored"
+          role="status"
+          aria-live="polite"
+        >
+          @if (!res.parsed) {
+            <div class="result-header">
+              <div class="result-title-row">
+                <ion-icon name="ban-outline" class="discard-icon" aria-hidden="true"></ion-icon>
+                <strong>Notificação descartada</strong>
+              </div>
+              <ion-badge color="warning">Ignorada pelo filtro</ion-badge>
+            </div>
+            <p class="discard-reason">
+              {{ simDiscardReason() }}
+            </p>
+          } @else {
+            @let parsed = res.parsed;
+            @let cls = res.classification;
+            @let cat = simPredictedCategory();
 
-                <div class="bank-meta">
-                  <div class="bank-title-row">
-                    <h3>{{ bank.name }}</h3>
-                    @if (bank.connected) {
-                      <ion-badge color="success">Conectado</ion-badge>
-                    } @else {
-                      <ion-badge color="medium">Desconectado</ion-badge>
-                    }
-                  </div>
-                  <span class="acc-num">{{ bank.accountNumber }}</span>
-                  @if (bank.lastSync) {
-                    <span class="sync-time">Última sincronização: {{ bank.lastSync }}</span>
-                  }
-                </div>
+            <div class="result-header">
+              <div class="result-title-row">
+                <ion-icon
+                  [name]="res.status === 'created' ? 'checkmark-circle-outline' : 'sparkles-outline'"
+                  class="parsed-icon"
+                  aria-hidden="true"
+                ></ion-icon>
+                <strong>Resultado do Parser</strong>
               </div>
 
-              <div class="bank-bottom">
-                <div class="bank-balance">
-                  <span>Saldo em Conta</span>
+              @if (res.status === 'preview') {
+                <ion-badge color="primary">Prévia ao vivo</ion-badge>
+              } @else if (res.status === 'created') {
+                <ion-badge color="success">Salvo no Firestore</ion-badge>
+              } @else if (res.status === 'deduplicated') {
+                <ion-badge color="warning">Duplicata bloqueada (90s)</ion-badge>
+              } @else {
+                <ion-badge color="medium">Ignorada</ion-badge>
+              }
+            </div>
+
+            @if (parsed.isIgnored) {
+              <div class="special-callout">
+                <ion-icon name="information-circle-outline" aria-hidden="true"></ion-icon>
+                <span>
+                  Pagamento interno de fatura identificado: marcado como <strong>Ignorado nos totais</strong> para não duplicar compras do cartão.
+                </span>
+              </div>
+            }
+
+            @if (parsed.isRefund) {
+              <div class="special-callout refund">
+                <ion-icon name="sparkles-outline" aria-hidden="true"></ion-icon>
+                <span>
+                  Estorno / reembolso detectado: será abatido das despesas da categoria.
+                </span>
+              </div>
+            }
+
+            <div class="result-grid">
+              <div class="result-field">
+                <span>Valor</span>
+                <strong
+                  [class.bgd-amount-income]="parsed.type === 'income'"
+                  [class.bgd-amount-expense]="parsed.type === 'expense'"
+                >
+                  {{ parsed.type === 'income' ? '+' : '-' }} {{ formatCurrency(parsed.amount) }}
+                </strong>
+              </div>
+
+              <div class="result-field">
+                <span>Estabelecimento</span>
+                <strong>{{ parsed.title }}</strong>
+              </div>
+
+              <div class="result-field">
+                <span>Tipo</span>
+                <strong>
+                  {{ parsed.isRefund ? 'Estorno (Receita)' : parsed.type === 'income' ? 'Receita' : 'Despesa' }}
+                </strong>
+              </div>
+
+              <div class="result-field">
+                <span>Origem</span>
+                <strong>{{ parsed.sourceApp }}</strong>
+              </div>
+
+              @if (cls) {
+                <div class="result-field">
+                  <span>Categoria prevista</span>
+                  <div class="predicted-cat-pill">
+                    <span
+                      class="cat-dot"
+                      [style.background]="cat?.color || '#059669'"
+                      aria-hidden="true"
+                    ></span>
+                    <strong>{{ cls.categoryName }}</strong>
+                  </div>
+                </div>
+
+                <div class="result-field">
+                  <span>Confiança &amp; Motivo</span>
                   <strong>
-                    {{ bank.connected ? (bank.balance | currency:'BRL':'symbol':'1.2-2') : '—' }}
+                    {{ formatConfidencePercent(cls.confidence) }}% • {{ formatReasonLabel(cls.reason) }}
+                    @if (cls.matchedKeyword) {
+                      <em class="matched-kw">({{ cls.matchedKeyword }})</em>
+                    }
                   </strong>
                 </div>
+              }
+            </div>
 
+            @if (res.status === 'created') {
+              <div class="created-link-row">
                 <ion-button
-                  shape="round"
+                  routerLink="/tabs/tab2"
+                  fill="clear"
                   size="small"
-                  [fill]="bank.connected ? 'outline' : 'solid'"
-                  [color]="bank.connected ? 'danger' : 'primary'"
-                  (click)="onToggleBank(bank.id, bank.name, bank.connected)"
+                  color="primary"
                 >
-                  <ion-icon
-                    slot="start"
-                    [name]="bank.connected ? 'close-circle-outline' : 'link-outline'"
-                  ></ion-icon>
-                  {{ bank.connected ? 'Desconectar' : 'Conectar Banco' }}
+                  Ver lançamento em Receitas &amp; Gastos
+                  <ion-icon slot="end" name="arrow-forward-outline" aria-hidden="true"></ion-icon>
                 </ion-button>
               </div>
-            </div>
-          </ion-col>
-        }
-      </ion-row>
-    </ion-grid>
+            }
+          }
+        </div>
+      }
+    </section>
   </div>
 
   <ion-toast

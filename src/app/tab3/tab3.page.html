@@ -1,9 +1,18 @@
 <ion-header [translucent]="true">
   <ion-toolbar>
-    <ion-title>Meu Perfil &amp; Categorias</ion-title>
+    <ion-title>Ajustes</ion-title>
     <ion-buttons slot="end">
-      <ion-button color="danger" fill="outline" shape="round" size="small" (click)="onLogout()">
-        <ion-icon slot="start" name="log-out-outline"></ion-icon>
+      <ion-button
+        type="button"
+        color="danger"
+        fill="outline"
+        shape="round"
+        size="small"
+        aria-label="Sair da conta"
+        [disabled]="loggingOut()"
+        (click)="onLogout()"
+      >
+        <ion-icon slot="start" name="log-out-outline" aria-hidden="true"></ion-icon>
         Sair
       </ion-button>
     </ion-buttons>
@@ -11,15 +20,19 @@
 
   <ion-toolbar class="segment-toolbar">
     <ion-segment
-      [value]="profileTab()"
+      [value]="activeTab()"
       (ionChange)="onSubTabChange($event.detail.value)"
       mode="ios"
+      aria-label="Seções de ajustes"
     >
-      <ion-segment-button value="categories">
-        <ion-label>Categorias ({{ finance.categories().length }})</ion-label>
+      <ion-segment-button value="capture">
+        <ion-label>Captura &amp; Regras</ion-label>
       </ion-segment-button>
-      <ion-segment-button value="settings">
-        <ion-label>Perfil &amp; Configurações</ion-label>
+      <ion-segment-button value="categories">
+        <ion-label>Categorias &amp; Tetos</ion-label>
+      </ion-segment-button>
+      <ion-segment-button value="profile">
+        <ion-label>Perfil</ion-label>
       </ion-segment-button>
     </ion-segment>
   </ion-toolbar>
@@ -27,41 +40,190 @@
 
 <ion-content [fullscreen]="true">
   <div class="bgd-container ion-padding">
-    <!-- Cabeçalho do Perfil -->
-    <div class="profile-hero-card">
-      <div class="profile-main">
-        <div class="avatar-circle">
-          {{ finance.profile().avatarInitials }}
-        </div>
-        <div class="profile-info">
-          <h2>{{ finance.profile().name }}</h2>
-          <p>{{ finance.profile().email }}</p>
-          <div class="profile-badges">
-            <ion-badge color="success">Conta Verificada</ion-badge>
-            <ion-badge color="tertiary">{{ finance.connectedBanks().length }} Bancos Conectados</ion-badge>
-            <ion-badge color="primary">{{ finance.categories().length }} Categorias Ativas</ion-badge>
+    <!-- SUB-ABA 1: CAPTURA & REGRAS -->
+    @if (activeTab() === 'capture') {
+      <!-- Card resumo clicável da Central de Captura Android -->
+      <a
+        routerLink="/bancos"
+        class="capture-summary-link"
+        aria-label="Abrir Central de Captura Android e simulador de notificações"
+      >
+        <div class="capture-hero-card">
+          <div class="capture-top-row">
+            <span class="mode-pill">
+              <ion-icon
+                [name]="nativeInterceptor.isNativeAndroid() ? 'phone-portrait-outline' : 'wifi-outline'"
+                aria-hidden="true"
+              ></ion-icon>
+              {{ nativeInterceptor.isNativeAndroid() ? 'APK Android' : 'Web / PWA' }}
+            </span>
+
+            @if (nativeInterceptor.isNativeAndroid()) {
+              @if (pendingPermissionsCount() > 0) {
+                <span class="status-pill warn">
+                  <ion-icon name="warning-outline" aria-hidden="true"></ion-icon>
+                  {{ pendingPermissionsCount() }} {{ pendingPermissionsCount() === 1 ? 'pendência' : 'pendências' }}
+                </span>
+              } @else {
+                <span class="status-pill ok">
+                  <ion-icon name="checkmark-circle-outline" aria-hidden="true"></ion-icon>
+                  Permissões OK
+                </span>
+              }
+            } @else {
+              <span class="status-pill ok">
+                <ion-icon name="sparkles-outline" aria-hidden="true"></ion-icon>
+                Simulador ao vivo
+              </span>
+            }
+          </div>
+
+          <div class="capture-body">
+            <div class="capture-copy">
+              <h2>Central de Captura Android</h2>
+              <p>
+                @if (nativeInterceptor.isNativeAndroid()) {
+                  {{ nativeInterceptor.status().captureEnabled ? 'Captura automática ligada' : 'Captura automática pausada' }}
+                  • {{ nativeInterceptor.status().monitoredPackages.length }} apps monitorados
+                } @else {
+                  {{ nativeInterceptor.status().monitoredPackages.length }} apps pré-selecionados • Teste notificações bancárias ao vivo e veja como ativar no Android
+                }
+              </p>
+            </div>
+
+            <span class="capture-cta-pill">
+              <span>Abrir Central de Captura</span>
+              <ion-icon name="chevron-forward-outline" aria-hidden="true"></ion-icon>
+            </span>
           </div>
         </div>
-      </div>
+      </a>
 
-      <div class="profile-quick-actions">
-        <ion-button routerLink="/bancos" fill="solid" color="secondary" size="small" shape="round">
-          <ion-icon slot="start" name="link-outline"></ion-icon>
-          Conexões Bancárias
-        </ion-button>
-      </div>
-    </div>
-
-    <!-- SUB-ABA 1: GERENCIAR CATEGORIAS (PADRÃO + ADICIONAR / REMOVER) -->
-    @if (profileTab() === 'categories') {
+      <!-- Redirects & Regras Automáticas -->
       <ion-grid class="ion-no-padding">
         <ion-row>
-          <!-- Coluna Esquerda: Criar Nova Categoria -->
-          <ion-col size="12" sizeLg="5" class="col-pad">
-            <div class="bgd-card cat-form-card">
-              <h3>Adicionar Nova Categoria</h3>
+          <ion-col size="12" sizeLg="7" class="col-pad">
+            <div class="bgd-card panel-card">
+              <h3>Redirects &amp; Regras Automáticas</h3>
               <p>
-                As categorias criadas aqui aparecem automaticamente no <strong>Select</strong> ao cadastrar receitas/despesas e ao classificar transações do banco.
+                Defina termos ou nomes de estabelecimentos para classificar compras e Pix automaticamente.
+              </p>
+
+              <div class="toggle-row standalone-toggle">
+                <div class="toggle-text">
+                  <ion-icon name="sparkles-outline" aria-hidden="true"></ion-icon>
+                  <div>
+                    <strong>Classificação Inteligente Automática</strong>
+                    <span>Aprende com suas escolhas e aplica regras nas próximas compras</span>
+                  </div>
+                </div>
+                <ion-toggle
+                  aria-label="Ativar ou desativar classificação inteligente automática"
+                  [checked]="finance.profile().autoSuggestCategory"
+                  (ionChange)="onToggleAutoSuggest($event.detail.checked)"
+                ></ion-toggle>
+              </div>
+
+              <div class="quick-rule-form">
+                <span class="sub-label">Criar regra manual rápida</span>
+
+                <ion-item lines="none" class="bgd-input-item">
+                  <ion-input
+                    label="Termo / Estabelecimento"
+                    labelPlacement="stacked"
+                    placeholder="Ex: padaria central, pix joao, uber..."
+                    [value]="newRuleKeyword()"
+                    (ionInput)="newRuleKeyword.set($event.detail.value ?? '')"
+                    (keyup.enter)="onAddQuickRule()"
+                  ></ion-input>
+                </ion-item>
+
+                <ion-item lines="none" class="bgd-input-item">
+                  <ion-select
+                    label="Categoria destino"
+                    labelPlacement="stacked"
+                    interface="popover"
+                    [value]="resolvedRuleCategoryId()"
+                    (ionChange)="newRuleCategoryId.set($event.detail.value)"
+                  >
+                    @for (cat of finance.categories(); track cat.id) {
+                      <ion-select-option [value]="cat.id">{{ cat.name }}</ion-select-option>
+                    }
+                  </ion-select>
+                </ion-item>
+
+                <ion-button
+                  type="button"
+                  expand="block"
+                  shape="round"
+                  color="primary"
+                  (click)="onAddQuickRule()"
+                >
+                  <ion-icon slot="start" name="add-outline" aria-hidden="true"></ion-icon>
+                  Salvar regra
+                </ion-button>
+              </div>
+            </div>
+          </ion-col>
+
+          <ion-col size="12" sizeLg="5" class="col-pad">
+            <div class="bgd-card panel-card rules-summary-card">
+              <div class="rules-summary-top">
+                <div>
+                  <h3>Regras Aprendidas</h3>
+                  <p>Prioridade máxima sobre o dicionário embutido</p>
+                </div>
+                <ion-badge color="primary" class="big-count-badge">
+                  {{ finance.classificationRules().length }}
+                </ion-badge>
+              </div>
+
+              @if (topRulesPreview().length === 0) {
+                <div class="empty-rules-box">
+                  <ion-icon name="book-outline" aria-hidden="true"></ion-icon>
+                  <p>
+                    Você ainda não criou regras personalizadas. Adicione uma ao lado ou confirme categorias nas suas transações para o app aprender sozinho.
+                  </p>
+                </div>
+              } @else {
+                <div class="rules-preview-list">
+                  @for (rule of topRulesPreview(); track rule.id) {
+                    <div class="rule-preview-chip">
+                      <strong>{{ rule.keyword }}</strong>
+                      <span>&rarr; {{ getCategoryName(rule.categoryId) }}</span>
+                    </div>
+                  }
+                </div>
+              }
+
+              <ion-button
+                type="button"
+                expand="block"
+                shape="round"
+                fill="outline"
+                color="primary"
+                class="manage-rules-btn"
+                (click)="onOpenLearnedRulesSheet()"
+              >
+                <ion-icon slot="start" name="book-outline" aria-hidden="true"></ion-icon>
+                Gerenciar Regras &amp; Dicionário (~300 termos)
+              </ion-button>
+            </div>
+          </ion-col>
+        </ion-row>
+      </ion-grid>
+    }
+
+    <!-- SUB-ABA 2: CATEGORIAS & TETOS -->
+    @if (activeTab() === 'categories') {
+      <ion-grid class="ion-no-padding">
+        <ion-row>
+          <!-- Criar Nova Categoria -->
+          <ion-col size="12" sizeLg="5" class="col-pad">
+            <div class="bgd-card panel-card">
+              <h3>Nova Categoria</h3>
+              <p>
+                Defina nome, teto mensal opcional, cor e ícone. Aparece imediatamente nos selects e gráficos.
               </p>
 
               <ion-item lines="none" class="bgd-input-item">
@@ -69,8 +231,19 @@
                   label="Nome da Categoria"
                   labelPlacement="stacked"
                   placeholder="Ex: Pet Shop, Educação, Academia..."
-                  [ngModel]="newCatName()"
-                  (ngModelChange)="newCatName.set($event)"
+                  [value]="newCatName()"
+                  (ionInput)="newCatName.set($event.detail.value ?? '')"
+                ></ion-input>
+              </ion-item>
+
+              <ion-item lines="none" class="bgd-input-item">
+                <ion-input
+                  label="Teto Mensal Opcional (R$)"
+                  labelPlacement="stacked"
+                  inputmode="decimal"
+                  placeholder="Ex: 800,00 (deixe vazio se sem teto)"
+                  [value]="newCatBudget()"
+                  (ionInput)="newCatBudget.set($event.detail.value ?? '')"
                 ></ion-input>
               </ion-item>
 
@@ -82,58 +255,74 @@
                   [value]="newCatType()"
                   (ionChange)="newCatType.set($event.detail.value)"
                 >
-                  <ion-select-option value="expense">Despesa / Gasto</ion-select-option>
-                  <ion-select-option value="income">Receita / Ganho</ion-select-option>
-                  <ion-select-option value="both">Ambos (Receita e Despesa)</ion-select-option>
+                  <ion-select-option value="expense">Despesa</ion-select-option>
+                  <ion-select-option value="income">Receita</ion-select-option>
+                  <ion-select-option value="both">Ambos (Despesa e Receita)</ion-select-option>
                 </ion-select>
               </ion-item>
 
               <div class="picker-section">
-                <span class="picker-label">Cor da Categoria</span>
+                <span class="sub-label">Cor da Categoria</span>
                 <div class="color-swatches">
-                  @for (color of availableColors; track color) {
+                  @for (color of availableColors; track color.hex) {
                     <button
                       type="button"
                       class="color-dot"
-                      [style.background]="color"
-                      [class.selected]="newCatColor() === color"
-                      (click)="newCatColor.set(color)"
+                      [style.background]="color.hex"
+                      [class.selected]="newCatColor() === color.hex"
+                      [attr.aria-label]="'Selecionar cor ' + color.label"
+                      [attr.aria-pressed]="newCatColor() === color.hex"
+                      (click)="newCatColor.set(color.hex)"
                     ></button>
                   }
                 </div>
               </div>
 
               <div class="picker-section">
-                <span class="picker-label">Ícone</span>
+                <span class="sub-label">Ícone</span>
                 <div class="icon-grid">
                   @for (ic of availableIcons; track ic.name) {
                     <button
                       type="button"
                       class="icon-choice"
                       [class.selected]="newCatIcon() === ic.name"
-                      (click)="newCatIcon.set(ic.name)"
+                      [attr.aria-label]="'Selecionar ícone ' + ic.label"
+                      [attr.aria-pressed]="newCatIcon() === ic.name"
                       [title]="ic.label"
+                      (click)="newCatIcon.set(ic.name)"
                     >
-                      <ion-icon [name]="ic.name"></ion-icon>
+                      <ion-icon [name]="ic.name" aria-hidden="true"></ion-icon>
                     </button>
                   }
                 </div>
               </div>
 
-              <ion-button expand="block" shape="round" color="primary" (click)="onAddCategory()">
-                <ion-icon slot="start" name="add-circle-outline"></ion-icon>
+              <ion-button
+                type="button"
+                expand="block"
+                shape="round"
+                color="primary"
+                (click)="onAddCategory()"
+              >
+                <ion-icon slot="start" name="add-circle-outline" aria-hidden="true"></ion-icon>
                 Criar Categoria
               </ion-button>
             </div>
           </ion-col>
 
-          <!-- Coluna Direita: Lista de Categorias Padrão e Personalizadas -->
+          <!-- Lista de Categorias Existentes + Teto Mensal Inline -->
           <ion-col size="12" sizeLg="7" class="col-pad">
-            <div class="bgd-card cat-list-card">
+            <div class="bgd-card panel-card">
               <div class="list-header">
                 <div>
-                  <h3>Categorias Disponíveis</h3>
-                  <p>Categorias padrão pré-configuradas e suas categorias criadas</p>
+                  <h3>Categorias &amp; Tetos Mensais</h3>
+                  <p>Edite o teto mensal direto na linha (salva ao sair do campo ou pressionar Enter)</p>
+                </div>
+                <div class="list-header-badges">
+                  <ion-badge color="primary">{{ finance.categories().length }} ativas</ion-badge>
+                  @if (budgetedCategoriesCount() > 0) {
+                    <ion-badge color="success">{{ budgetedCategoriesCount() }} com teto</ion-badge>
+                  }
                 </div>
               </div>
 
@@ -144,6 +333,7 @@
                       class="bgd-category-badge"
                       [style.background]="cat.color + '20'"
                       [style.color]="cat.color"
+                      aria-hidden="true"
                     >
                       <ion-icon [name]="cat.icon"></ion-icon>
                     </div>
@@ -157,20 +347,36 @@
                           <ion-badge color="primary">Personalizada</ion-badge>
                         }
                       </div>
-                      <span class="cat-type-sub">
-                        {{ cat.type === 'income' ? 'Receita' : cat.type === 'expense' ? 'Despesa' : 'Receita & Despesa' }}
-                      </span>
+                      <span class="cat-type-sub">{{ formatCategoryType(cat.type) }}</span>
                     </div>
 
-                    <ion-button
-                      fill="clear"
-                      color="danger"
-                      size="small"
-                      (click)="onRemoveCategory(cat.id, cat.name)"
-                      title="Remover categoria"
-                    >
-                      <ion-icon slot="icon-only" name="trash-outline"></ion-icon>
-                    </ion-button>
+                    <div class="cat-controls">
+                      <label class="budget-inline-box">
+                        <span class="budget-prefix">Teto R$</span>
+                        <input
+                          #budgetInput
+                          type="text"
+                          inputmode="decimal"
+                          class="budget-input"
+                          placeholder="Sem teto"
+                          [value]="formatBudgetValue(cat.monthlyBudget)"
+                          [attr.aria-label]="'Teto mensal de ' + cat.name"
+                          (blur)="onCommitCategoryBudget(cat, budgetInput.value, budgetInput)"
+                          (keyup.enter)="onBudgetEnter(cat, budgetInput, $event)"
+                        />
+                      </label>
+
+                      <ion-button
+                        type="button"
+                        fill="clear"
+                        color="danger"
+                        size="small"
+                        [attr.aria-label]="'Excluir categoria ' + cat.name"
+                        (click)="onRequestRemoveCategory(cat)"
+                      >
+                        <ion-icon slot="icon-only" name="trash-outline" aria-hidden="true"></ion-icon>
+                      </ion-button>
+                    </div>
                   </div>
                 }
               </div>
@@ -180,56 +386,93 @@
       </ion-grid>
     }
 
-    <!-- SUB-ABA 2: DADOS DO PERFIL, CONFIGURAÇÕES E SAIR -->
-    @if (profileTab() === 'settings') {
+    <!-- SUB-ABA 3: PERFIL -->
+    @if (activeTab() === 'profile') {
+      <!-- Hero Card Emerald/Slate -->
+      <section class="profile-hero" aria-label="Resumo do perfil">
+        <div class="profile-hero-main">
+          <div class="avatar-circle" aria-hidden="true">{{ avatarInitials() }}</div>
+          <div class="profile-hero-info">
+            <h2>{{ finance.profile().name }}</h2>
+            <p>{{ displayEmail() || 'Conta autenticada' }}</p>
+            <div class="hero-badges-row">
+              <span class="hero-pill">
+                <ion-icon name="shield-checkmark-outline" aria-hidden="true"></ion-icon>
+                Conta Única • Firebase Auth
+              </span>
+              <span class="hero-pill subtle">
+                <ion-icon name="wallet-outline" aria-hidden="true"></ion-icon>
+                Meta mensal: {{ formatCurrency(finance.profile().monthlyGoal) }}
+              </span>
+            </div>
+          </div>
+        </div>
+      </section>
+
       <ion-grid class="ion-no-padding">
         <ion-row>
+          <!-- Formulário Editável -->
           <ion-col size="12" sizeLg="6" class="col-pad">
-            <div class="bgd-card settings-card">
-              <h3>Dados Pessoais</h3>
-              <p>Atualize seu nome de exibição e e-mail de acesso</p>
+            <div class="bgd-card panel-card">
+              <h3>Dados &amp; Meta Mensal</h3>
+              <p>Personalize seu nome de exibição e o limite global de gastos mensais.</p>
 
               <ion-item lines="none" class="bgd-input-item">
                 <ion-input
-                  label="Seu Nome Completo"
+                  label="Seu Nome"
                   labelPlacement="stacked"
-                  [ngModel]="editName()"
-                  (ngModelChange)="editName.set($event)"
+                  placeholder="Ex: Ana Clara"
+                  [value]="editName()"
+                  (ionInput)="editName.set($event.detail.value ?? '')"
                 ></ion-input>
               </ion-item>
 
               <ion-item lines="none" class="bgd-input-item">
                 <ion-input
-                  label="E-mail"
+                  label="Meta de Gastos Mensal (R$)"
                   labelPlacement="stacked"
-                  type="email"
-                  [ngModel]="editEmail()"
-                  (ngModelChange)="editEmail.set($event)"
+                  inputmode="decimal"
+                  placeholder="Ex: 3500,00"
+                  [value]="editMonthlyGoal()"
+                  (ionInput)="editMonthlyGoal.set($event.detail.value ?? '')"
                 ></ion-input>
               </ion-item>
 
-              <ion-button expand="block" shape="round" color="primary" (click)="onSaveProfile()">
-                <ion-icon slot="start" name="save-outline"></ion-icon>
-                Salvar Alterações
+              <div class="readonly-email-box">
+                <span class="sub-label">E-mail autenticado (Firebase Auth)</span>
+                <strong>{{ displayEmail() || 'Não identificado' }}</strong>
+              </div>
+
+              <ion-button
+                type="button"
+                expand="block"
+                shape="round"
+                color="primary"
+                (click)="onSaveProfile()"
+              >
+                <ion-icon slot="start" name="save-outline" aria-hidden="true"></ion-icon>
+                Salvar Perfil
               </ion-button>
             </div>
           </ion-col>
 
+          <!-- Preferências + Dados & Extratos -->
           <ion-col size="12" sizeLg="6" class="col-pad">
-            <div class="bgd-card settings-card">
-              <h3>Preferências &amp; Segurança</h3>
-              <p>Personalize o comportamento do app e gerencie sua sessão</p>
+            <div class="bgd-card panel-card">
+              <h3>Preferências</h3>
+              <p>Aparência do aplicativo e alertas de novas movimentações.</p>
 
               <div class="toggle-list">
                 <div class="toggle-row">
                   <div class="toggle-text">
-                    <ion-icon name="moon-outline"></ion-icon>
+                    <ion-icon name="moon-outline" aria-hidden="true"></ion-icon>
                     <div>
-                      <strong>Modo Escuro (Dark Mode)</strong>
-                      <span>Alternar paleta de cores escura</span>
+                      <strong>Modo Escuro</strong>
+                      <span>Alternar paleta Slate/Emerald escura</span>
                     </div>
                   </div>
                   <ion-toggle
+                    aria-label="Ativar ou desativar modo escuro"
                     [checked]="finance.profile().darkMode"
                     (ionChange)="onToggleDarkMode($event.detail.checked)"
                   ></ion-toggle>
@@ -237,27 +480,14 @@
 
                 <div class="toggle-row">
                   <div class="toggle-text">
-                    <ion-icon name="sparkles-outline"></ion-icon>
+                    <ion-icon name="notifications-outline" aria-hidden="true"></ion-icon>
                     <div>
-                      <strong>Classificação Inteligente (Ex: iFood &rarr; Comida)</strong>
-                      <span>Sugerir categoria automaticamente pelo nome do gasto</span>
+                      <strong>Alertas &amp; Notificações</strong>
+                      <span>Notificar novas capturas e lembretes de contas</span>
                     </div>
                   </div>
                   <ion-toggle
-                    [checked]="finance.profile().autoSuggestCategory"
-                    (ionChange)="onToggleAutoSuggest($event.detail.checked)"
-                  ></ion-toggle>
-                </div>
-
-                <div class="toggle-row">
-                  <div class="toggle-text">
-                    <ion-icon name="notifications-outline"></ion-icon>
-                    <div>
-                      <strong>Alertas de Transações Seguintes</strong>
-                      <span>Avisar sobre contas agendadas do banco</span>
-                    </div>
-                  </div>
-                  <ion-toggle
+                    aria-label="Ativar ou desativar alertas e notificações"
                     [checked]="finance.profile().notificationsEnabled"
                     (ionChange)="onToggleNotifications($event.detail.checked)"
                   ></ion-toggle>
@@ -265,41 +495,63 @@
 
                 <div class="test-notification-row">
                   <ion-button
+                    type="button"
                     fill="outline"
                     shape="round"
                     size="small"
                     color="primary"
                     (click)="onTestNotification()"
                   >
-                    <ion-icon slot="start" name="notifications-outline"></ion-icon>
-                    Testar Notificação PWA (Web Notification)
+                    <ion-icon slot="start" name="notifications-outline" aria-hidden="true"></ion-icon>
+                    Testar Notificação Web
                   </ion-button>
                 </div>
               </div>
 
-              <div class="settings-actions">
-                <ion-button
-                  expand="block"
-                  fill="outline"
-                  color="medium"
-                  shape="round"
-                  (click)="onResetDemo()"
-                >
-                  <ion-icon slot="start" name="refresh-outline"></ion-icon>
-                  Restaurar Dados de Demonstração
-                </ion-button>
+              <div class="data-section">
+                <h3>Dados &amp; Extratos</h3>
+                <p>Importe extratos bancários com conciliação automática ou exporte seu histórico.</p>
 
-                <ion-button
-                  expand="block"
-                  fill="solid"
-                  color="danger"
-                  shape="round"
-                  class="logout-btn"
-                  (click)="onLogout()"
-                >
-                  <ion-icon slot="start" name="log-out-outline"></ion-icon>
-                  Sair da Conta (Ir para Tela de Login)
-                </ion-button>
+                <div class="data-actions">
+                  <ion-button
+                    type="button"
+                    expand="block"
+                    fill="solid"
+                    color="primary"
+                    shape="round"
+                    (click)="onOpenStatementImport()"
+                  >
+                    <ion-icon slot="start" name="cloud-upload-outline" aria-hidden="true"></ion-icon>
+                    Importar Extrato (.OFX / .CSV)
+                  </ion-button>
+
+                  <ion-button
+                    type="button"
+                    expand="block"
+                    fill="outline"
+                    color="primary"
+                    shape="round"
+                    [disabled]="exportingCsv()"
+                    (click)="onExportCsv()"
+                  >
+                    <ion-icon slot="start" name="download-outline" aria-hidden="true"></ion-icon>
+                    {{ exportingCsv() ? 'Exportando CSV...' : 'Exportar Histórico (.CSV)' }}
+                  </ion-button>
+
+                  <ion-button
+                    type="button"
+                    expand="block"
+                    fill="solid"
+                    color="danger"
+                    shape="round"
+                    class="logout-btn"
+                    [disabled]="loggingOut()"
+                    (click)="onLogout()"
+                  >
+                    <ion-icon slot="start" name="log-out-outline" aria-hidden="true"></ion-icon>
+                    Sair da Conta
+                  </ion-button>
+                </div>
               </div>
             </div>
           </ion-col>
@@ -312,7 +564,7 @@
     [isOpen]="toastOpen()"
     [message]="toastMessage()"
     [color]="toastColor()"
-    [duration]="2500"
+    [duration]="2800"
     position="top"
     (didDismiss)="toastOpen.set(false)"
   ></ion-toast>
