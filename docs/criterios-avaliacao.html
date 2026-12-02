@@ -1,0 +1,252 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>BGD Cash — Atendimento aos Critérios de Avaliação</title>
+  <style>
+    :root {
+      --primary: #059669;
+      --primary-dark: #064e3b;
+      --primary-light: #10b981;
+      --bg: #f8fafc;
+      --card: #ffffff;
+      --border: #e2e8f0;
+      --text: #0f172a;
+      --muted: #475569;
+      --badge-bg: #ecfdf5;
+      --badge-text: #047857;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.55;
+      padding: 32px 16px 48px;
+    }
+
+    .container {
+      max-width: 860px;
+      margin: 0 auto;
+    }
+
+    header {
+      background: linear-gradient(135deg, var(--primary-dark) 0%, var(--primary) 55%, var(--primary-light) 100%);
+      color: #ffffff;
+      border-radius: 18px;
+      padding: 28px 28px 24px;
+      margin-bottom: 24px;
+      box-shadow: 0 10px 28px rgba(5, 150, 105, 0.22);
+    }
+
+    header .eyebrow {
+      display: inline-block;
+      font-size: 0.75rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      background: rgba(255, 255, 255, 0.16);
+      padding: 4px 10px;
+      border-radius: 999px;
+      margin-bottom: 10px;
+    }
+
+    header h1 {
+      font-size: 1.75rem;
+      font-weight: 800;
+      letter-spacing: -0.02em;
+      margin-bottom: 6px;
+    }
+
+    header p {
+      font-size: 0.96rem;
+      opacity: 0.92;
+    }
+
+    .stack-pills {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-top: 16px;
+    }
+
+    .stack-pills span {
+      font-size: 0.78rem;
+      font-weight: 600;
+      background: rgba(15, 23, 42, 0.25);
+      border: 1px solid rgba(255, 255, 255, 0.2);
+      padding: 4px 10px;
+      border-radius: 999px;
+    }
+
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 22px 24px;
+      margin-bottom: 16px;
+      box-shadow: 0 4px 16px rgba(15, 23, 42, 0.05);
+    }
+
+    .card-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      margin-bottom: 12px;
+      padding-bottom: 10px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .card-header h2 {
+      font-size: 1.1rem;
+      font-weight: 700;
+      color: var(--text);
+    }
+
+    .pts {
+      flex-shrink: 0;
+      font-size: 0.8rem;
+      font-weight: 700;
+      background: var(--badge-bg);
+      color: var(--badge-text);
+      border: 1px solid #a7f3d0;
+      padding: 4px 10px;
+      border-radius: 999px;
+    }
+
+    ul {
+      list-style: none;
+      display: grid;
+      gap: 8px;
+    }
+
+    li {
+      position: relative;
+      padding-left: 22px;
+      font-size: 0.94rem;
+      color: var(--muted);
+    }
+
+    li::before {
+      content: "✓";
+      position: absolute;
+      left: 0;
+      top: 0;
+      color: var(--primary);
+      font-weight: 800;
+    }
+
+    li strong {
+      color: var(--text);
+    }
+
+    code {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 0.84em;
+      background: #f1f5f9;
+      color: #0f172a;
+      padding: 1px 6px;
+      border-radius: 6px;
+    }
+
+    footer {
+      text-align: center;
+      margin-top: 24px;
+      font-size: 0.84rem;
+      color: var(--muted);
+    }
+
+    @media print {
+      body { background: #ffffff; padding: 0; }
+      .card { box-shadow: none; break-inside: avoid; }
+      header { box-shadow: none; }
+    }
+  </style>
+</head>
+<body>
+  <main class="container">
+    <header>
+      <span class="eyebrow">Resumo para Avaliação</span>
+      <h1>BGD Cash — Gestão Financeira Pessoal</h1>
+      <p>Relação direta entre os critérios de avaliação exigidos e o que foi implementado no projeto.</p>
+      <div class="stack-pills">
+        <span>Ionic 9 + Angular 22</span>
+        <span>Capacitor 8</span>
+        <span>Firebase Auth + Firestore + Hosting</span>
+        <span>PWA</span>
+        <span>Android / Kotlin</span>
+      </div>
+    </header>
+
+    <section class="card">
+      <div class="card-header">
+        <h2>1. Elementos Básicos (Design, Responsividade e PWA)</h2>
+        <span class="pts">6 pts</span>
+      </div>
+      <ul>
+        <li><strong>Design e Responsividade:</strong> Interface mobile-first com Ionic 9 (abas inferiores, cards, gráficos SVG e bottom sheets), responsiva para celular e desktop, seguindo paleta exclusiva FinTech Emerald (<code>#059669</code>) e Slate (<code>#0f172a</code>).</li>
+        <li><strong>[2 pts] Hospedagem PWA:</strong> Publicado no <strong>Firebase Hosting</strong> via HTTPS, com <code>manifest.webmanifest</code> e Service Worker (<code>@angular/service-worker</code>) configurados para instalação e uso offline.</li>
+        <li><strong>[1 pt] Tema Claro / Escuro:</strong> Alternância imediata entre Light Mode e Dark Mode (<code>.ion-palette-dark</code>) salva no perfil, com atualização dinâmica de <code>theme-color</code> e da barra de status nativa.</li>
+        <li><strong>[1 pt] Tela Splash:</strong> Splash screen personalizada com a identidade visual do BGD Cash exibida no carregamento do PWA e configurada também no app Android.</li>
+        <li><strong>[1 pt] Ícone Exclusivo:</strong> Logotipo e ícones proprietários do BGD Cash (<code>bgd-logo.svg</code> e pacote PNG de 72×72 até 1024×1024) aplicados no manifest PWA e nos ícones do APK Android.</li>
+        <li><strong>[1 pt] Lighthouse:</strong> Build de produção otimizado (Angular 22), carregamento rápido, sem erros no console, acessibilidade (<code>aria-label</code>, contraste AA, viewport acessível) e assets do Service Worker sem 404.</li>
+      </ul>
+    </section>
+
+    <section class="card">
+      <div class="card-header">
+        <h2>2. CRUD Completo com Firebase (Firestore)</h2>
+        <span class="pts">4 pts</span>
+      </div>
+      <ul>
+        <li><strong>Create (Criar):</strong> Cadastro de transações manuais (passadas ou futuras), criação de categorias com teto mensal, regras automáticas de classificação, importação de extratos (<code>.OFX/.QFX/.CSV</code>) e gravação automática de notificações bancárias capturadas.</li>
+        <li><strong>Read (Ler):</strong> Leitura e sincronização em tempo real via <code>onSnapshot</code> no Cloud Firestore (<code>users/{uid}/...</code>), alimentando dashboards, filtros por mês/origem, busca, gráficos e rankings.</li>
+        <li><strong>Update (Atualizar):</strong> Edição completa de transações no sheet de detalhes (título, valor, tipo, categoria, nota, recorrente, ignorado e efetivação de lançamentos futuros), edição de tetos por categoria e atualização de perfil/preferências.</li>
+        <li><strong>Delete (Deletar):</strong> Exclusão de transações com modal de confirmação, exclusão segura de categorias (migrando lançamentos existentes) e remoção de regras aprendidas, persistidas diretamente no Firestore com regras de segurança (<code>firestore.rules</code>).</li>
+      </ul>
+    </section>
+
+    <section class="card">
+      <div class="card-header">
+        <h2>3. Tela de Login (Autenticação Real)</h2>
+        <span class="pts">2 pts</span>
+      </div>
+      <ul>
+        <li><strong>Firebase Authentication:</strong> Tela de login (<code>/login</code>) autenticando com E-mail e Senha reais no Firebase Auth, com validação de formulário, feedback de erro em português e envio pela tecla Enter.</li>
+        <li><strong>Recuperação de Senha e Proteção de Rotas:</strong> Fluxo real de redefinição de senha (<code>/recuperar-senha</code>), guarda de rotas (<code>authGuard</code> e <code>guestGuard</code>) impedindo acesso sem autenticação e logout seguro com limpeza de sessão local e nativa.</li>
+        <li><strong>Modo Conta Única:</strong> Configurado para acesso privado de conta única (sem cadastro público aberto) e protegido nas regras do Firestore.</li>
+      </ul>
+    </section>
+
+    <section class="card">
+      <div class="card-header">
+        <h2>4. Recursos Nativos do Dispositivo</h2>
+        <span class="pts">4 pts</span>
+      </div>
+      <ul>
+        <li><strong>Interceptação Nativa de Notificações Bancárias (Android / Kotlin):</strong> Serviço nativo <code>NotificationListenerService</code> + plugin Capacitor customizado em Kotlin que captura pushes de bancos (Nubank, Itaú, Inter, iFood Benefícios, Google/Samsung Wallet, entre outros), filtra propagandas, evita duplicidades e sincroniza em background com o Firestore via <code>WorkManager</code> e credenciais cifradas no <strong>Android Keystore (AES-256-GCM)</strong>.</li>
+        <li><strong>Integrações Nativas Adicionais (Android + PWA):</strong> Feedback tátil (<code>@capacitor/haptics</code>), controle da barra de status (<code>@capacitor/status-bar</code>), botão físico Voltar (<code>@capacitor/app</code>), listagem de apps instalados, abertura direta das telas de permissão/bateria do Android, compartilhamento nativo de relatórios CSV (Share Sheet / Web Share API) e Web Notifications / App Badging no PWA.</li>
+      </ul>
+    </section>
+
+    <section class="card">
+      <div class="card-header">
+        <h2>Extras Implementados</h2>
+        <span class="pts">Diferenciais</span>
+      </div>
+      <ul>
+        <li><strong>Classificação Inteligente em 4 Camadas:</strong> Categorização automática com dicionário brasileiro (~300+ termos) e aprendizado contínuo baseado nas correções do usuário.</li>
+        <li><strong>Conciliação de Extratos e Análises:</strong> Importação de <code>.OFX/.QFX/.CSV</code> sem duplicar gastos já capturados, indicador de ritmo mensal (Pace), ranking por Categorias e Locais, controle de Fixos &amp; Assinaturas, Modo Privacidade e exportação CSV para Excel.</li>
+      </ul>
+    </section>
+
+    <footer>
+      BGD Cash &bull; Ionic + Angular + Capacitor + Firebase + Kotlin
+    </footer>
+  </main>
+</body>
+</html>

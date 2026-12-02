@@ -7,7 +7,7 @@
       "installMode": "prefetch",
       "resources": {
         "files": [
-          "/favicon.png",
+          "/assets/icon/favicon.png",
           "/index.html",
           "/manifest.webmanifest",
           "/*.css",

@@ -70,3 +70,14 @@ testem.log
 # System files
 .DS_Store
 Thumbs.db
+
+# Android / Capacitor
+android/.gradle
+android/build
+android/app/build
+android/local.properties
+*.jks
+*.keystore
+
+# Local screenshots
+mobile-home*.png

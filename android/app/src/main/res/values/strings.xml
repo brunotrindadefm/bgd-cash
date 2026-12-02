@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">BGD Cash</string>
+    <string name="title_activity_main">BGD Cash</string>
+    <string name="package_name">br.com.bgdcash.app</string>
+    <string name="custom_url_scheme">br.com.bgdcash.app</string>
+</resources>
