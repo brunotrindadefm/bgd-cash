@@ -1,4 +1,9 @@
-import { Component, inject } from '@angular/core';
+import { Location } from '@angular/common';
+import { Component, DestroyRef, inject } from '@angular/core';
+import { Router } from '@angular/router';
+import { App } from '@capacitor/app';
+import { Capacitor, PluginListenerHandle } from '@capacitor/core';
+import { StatusBar, Style } from '@capacitor/status-bar';
 import { IonApp, IonRouterOutlet } from '@ionic/angular';
 import { addIcons } from 'ionicons';
 import {
@@ -11,12 +16,16 @@ import {
   arrowForwardOutline,
   arrowUpCircleOutline,
   bagHandleOutline,
+  banOutline,
   barChartOutline,
+  batteryChargingOutline,
   bookOutline,
   briefcaseOutline,
+  bugOutline,
   buildOutline,
   businessOutline,
   cafeOutline,
+  calendarNumberOutline,
   calendarOutline,
   cardOutline,
   carSportOutline,
@@ -28,9 +37,14 @@ import {
   chevronForwardOutline,
   closeCircleOutline,
   closeOutline,
+  cloudDoneOutline,
+  cloudUploadOutline,
   colorPaletteOutline,
   constructOutline,
+  copyOutline,
   createOutline,
+  documentTextOutline,
+  downloadOutline,
   eyeOffOutline,
   eyeOutline,
   fastFoodOutline,
@@ -38,6 +52,7 @@ import {
   fitnessOutline,
   flashOutline,
   folderOpenOutline,
+  funnelOutline,
   gameControllerOutline,
   giftOutline,
   homeOutline,
@@ -52,26 +67,31 @@ import {
   mailOutline,
   medkitOutline,
   moonOutline,
+  notificationsOffOutline,
   notificationsOutline,
   optionsOutline,
   pawOutline,
   personAddOutline,
   personCircleOutline,
   personOutline,
+  phonePortraitOutline,
   pieChartOutline,
-   pizzaOutline,
+  pizzaOutline,
+  playOutline,
   pricetagOutline,
   pricetagsOutline,
   pulseOutline,
   refreshOutline,
   repeatOutline,
   restaurantOutline,
+  returnDownBackOutline,
   ribbonOutline,
   rocketOutline,
   saveOutline,
   schoolOutline,
   searchOutline,
   settingsOutline,
+  shareSocialOutline,
   shieldCheckmarkOutline,
   shirtOutline,
   sparklesOutline,
@@ -87,7 +107,9 @@ import {
   tvOutline,
   walletOutline,
   warningOutline,
+  wifiOutline,
 } from 'ionicons/icons';
+import { AuthService } from './services/auth.service';
 import { FinanceService } from './services/finance.service';
 
 @Component({
@@ -96,9 +118,29 @@ import { FinanceService } from './services/finance.service';
   imports: [IonApp, IonRouterOutlet],
 })
 export class AppComponent {
+  private readonly authService = inject(AuthService);
   private readonly financeService = inject(FinanceService);
+  private readonly location = inject(Location);
+  private readonly router = inject(Router);
+  private readonly destroyRef = inject(DestroyRef);
+
+  private backButtonHandle: PluginListenerHandle | null = null;
 
   constructor() {
+    this.registerIcons();
+    void this.authService.isHydrated();
+    this.financeService.init();
+    this.setupNativeShell();
+
+    this.destroyRef.onDestroy(() => {
+      if (this.backButtonHandle) {
+        void this.backButtonHandle.remove();
+        this.backButtonHandle = null;
+      }
+    });
+  }
+
+  private registerIcons(): void {
     addIcons({
       'add-circle-outline': addCircleOutline,
       'add-outline': addOutline,
@@ -109,12 +151,16 @@ export class AppComponent {
       'arrow-forward-outline': arrowForwardOutline,
       'arrow-up-circle-outline': arrowUpCircleOutline,
       'bag-handle-outline': bagHandleOutline,
+      'ban-outline': banOutline,
       'bar-chart-outline': barChartOutline,
+      'battery-charging-outline': batteryChargingOutline,
       'book-outline': bookOutline,
       'briefcase-outline': briefcaseOutline,
+      'bug-outline': bugOutline,
       'build-outline': buildOutline,
       'business-outline': businessOutline,
       'cafe-outline': cafeOutline,
+      'calendar-number-outline': calendarNumberOutline,
       'calendar-outline': calendarOutline,
       'card-outline': cardOutline,
       'car-sport-outline': carSportOutline,
@@ -126,9 +172,14 @@ export class AppComponent {
       'chevron-forward-outline': chevronForwardOutline,
       'close-circle-outline': closeCircleOutline,
       'close-outline': closeOutline,
+      'cloud-done-outline': cloudDoneOutline,
+      'cloud-upload-outline': cloudUploadOutline,
       'color-palette-outline': colorPaletteOutline,
       'construct-outline': constructOutline,
+      'copy-outline': copyOutline,
       'create-outline': createOutline,
+      'document-text-outline': documentTextOutline,
+      'download-outline': downloadOutline,
       'eye-off-outline': eyeOffOutline,
       'eye-outline': eyeOutline,
       'fast-food-outline': fastFoodOutline,
@@ -136,6 +187,7 @@ export class AppComponent {
       'fitness-outline': fitnessOutline,
       'flash-outline': flashOutline,
       'folder-open-outline': folderOpenOutline,
+      'funnel-outline': funnelOutline,
       'game-controller-outline': gameControllerOutline,
       'gift-outline': giftOutline,
       'home-outline': homeOutline,
@@ -150,26 +202,31 @@ export class AppComponent {
       'mail-outline': mailOutline,
       'medkit-outline': medkitOutline,
       'moon-outline': moonOutline,
+      'notifications-off-outline': notificationsOffOutline,
       'notifications-outline': notificationsOutline,
       'options-outline': optionsOutline,
       'paw-outline': pawOutline,
       'person-add-outline': personAddOutline,
       'person-circle-outline': personCircleOutline,
       'person-outline': personOutline,
+      'phone-portrait-outline': phonePortraitOutline,
       'pie-chart-outline': pieChartOutline,
       'pizza-outline': pizzaOutline,
+      'play-outline': playOutline,
       'pricetag-outline': pricetagOutline,
       'pricetags-outline': pricetagsOutline,
       'pulse-outline': pulseOutline,
       'refresh-outline': refreshOutline,
       'repeat-outline': repeatOutline,
       'restaurant-outline': restaurantOutline,
+      'return-down-back-outline': returnDownBackOutline,
       'ribbon-outline': ribbonOutline,
       'rocket-outline': rocketOutline,
       'save-outline': saveOutline,
       'school-outline': schoolOutline,
       'search-outline': searchOutline,
       'settings-outline': settingsOutline,
+      'share-social-outline': shareSocialOutline,
       'shield-checkmark-outline': shieldCheckmarkOutline,
       'shirt-outline': shirtOutline,
       'sparkles-outline': sparklesOutline,
@@ -185,6 +242,36 @@ export class AppComponent {
       'tv-outline': tvOutline,
       'wallet-outline': walletOutline,
       'warning-outline': warningOutline,
+      'wifi-outline': wifiOutline,
     });
+  }
+
+  private setupNativeShell(): void {
+    if (!Capacitor.isNativePlatform()) {
+      return;
+    }
+
+    const isDark = this.financeService.profile().darkMode;
+    void StatusBar.setStyle({
+      style: isDark ? Style.Dark : Style.Light,
+    }).catch(() => undefined);
+    void StatusBar.setBackgroundColor({
+      color: isDark ? '#0b1120' : '#059669',
+    }).catch(() => undefined);
+
+    void App.addListener('backButton', ({ canGoBack }) => {
+      const url = this.router.url.split('?')[0];
+      const isRootRoute =
+        url === '/tabs/tab1' || url === '/login' || url === '/' || url === '';
+      if (canGoBack && !isRootRoute) {
+        this.location.back();
+      } else {
+        void App.minimizeApp().catch(() => undefined);
+      }
+    })
+      .then((handle) => {
+        this.backButtonHandle = handle;
+      })
+      .catch(() => undefined);
   }
 }

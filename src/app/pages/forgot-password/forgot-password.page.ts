@@ -1,5 +1,5 @@
 import { CommonModule } from '@angular/common';
-import { Component, signal } from '@angular/core';
+import { Component, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import {
@@ -14,9 +14,14 @@ import {
   IonInput,
   IonItem,
   IonRow,
+  IonSpinner,
   IonTitle,
+  IonToast,
   IonToolbar,
 } from '@ionic/angular';
+import { AuthService } from '../../services/auth.service';
+
+const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 @Component({
   selector: 'app-forgot-password',
@@ -39,15 +44,70 @@ import {
     IonInput,
     IonButton,
     IonIcon,
+    IonSpinner,
+    IonToast,
   ],
 })
 export class ForgotPasswordPage {
-  readonly email = signal<string>('maia@bgdcash.com.br');
-  readonly sent = signal<boolean>(false);
+  private readonly auth = inject(AuthService);
 
-  onSendRecovery(): void {
-    if (this.email().trim()) {
-      this.sent.set(true);
+  readonly email = signal<string>('');
+  readonly sent = signal<boolean>(false);
+  readonly loading = signal<boolean>(false);
+  readonly errorMessage = signal<string | null>(null);
+
+  readonly toastOpen = signal<boolean>(false);
+  readonly toastMsg = signal<string>('');
+  readonly toastColor = signal<string>('warning');
+
+  async onSendReset(): Promise<void> {
+    if (this.loading()) {
+      return;
     }
+
+    const mail = this.email().trim();
+    if (!mail || !EMAIL_PATTERN.test(mail)) {
+      this.showToast('Informe um endereço de e-mail válido.', 'warning', true);
+      return;
+    }
+
+    this.loading.set(true);
+    this.errorMessage.set(null);
+
+    try {
+      const result = await this.auth.sendPasswordReset(mail);
+      if (result.ok) {
+        this.sent.set(true);
+        this.showToast('Link de recuperação enviado! Verifique seu e-mail.', 'success', false);
+      } else {
+        this.showToast(
+          result.error ?? 'Não foi possível enviar o link de recuperação.',
+          'danger',
+          true
+        );
+      }
+    } finally {
+      this.loading.set(false);
+    }
+  }
+
+  onEmailChange(value: string | null | undefined): void {
+    this.email.set(value ?? '');
+    if (this.errorMessage()) {
+      this.errorMessage.set(null);
+    }
+  }
+
+  onTryAnotherEmail(): void {
+    this.sent.set(false);
+    this.errorMessage.set(null);
+    this.email.set('');
+  }
+
+  private showToast(message: string, color: string, isError: boolean): void {
+    this.errorMessage.set(isError ? message : null);
+    this.toastColor.set(color);
+    this.toastMsg.set(message);
+    this.toastOpen.set(true);
   }
 }
