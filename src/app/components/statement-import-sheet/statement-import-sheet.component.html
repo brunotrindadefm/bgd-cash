@@ -1,0 +1,367 @@
+<ion-header class="ion-no-border sheet-header">
+  <div class="sheet-handle-wrap" aria-hidden="true">
+    <span class="sheet-handle"></span>
+  </div>
+
+  <ion-toolbar class="sheet-toolbar">
+    <div class="title-block">
+      <ion-title class="sheet-title">Importar extrato bancário</ion-title>
+      <p class="sheet-subtitle">
+        Reconcilia .OFX, .QFX e .CSV sem duplicar seus lançamentos
+      </p>
+    </div>
+    <ion-buttons slot="end">
+      <ion-button
+        type="button"
+        fill="clear"
+        color="medium"
+        aria-label="Fechar importação de extrato"
+        (click)="onClose()"
+      >
+        <ion-icon slot="icon-only" name="close-outline"></ion-icon>
+      </ion-button>
+    </ion-buttons>
+  </ion-toolbar>
+</ion-header>
+
+<ion-content class="sheet-content">
+  <div class="sheet-body">
+    @if (!preview()) {
+      <!-- Área de Upload de Arquivo -->
+      <label
+        for="bgd-statement-file-input"
+        class="upload-dropzone"
+        [class.dragging]="isDragging()"
+        (dragover)="onDragOver($event)"
+        (dragleave)="onDragLeave()"
+        (drop)="onDrop($event)"
+      >
+        <input
+          id="bgd-statement-file-input"
+          type="file"
+          class="file-input-overlay"
+          accept=".ofx,.qfx,.csv,text/csv,application/octet-stream,*/*"
+          aria-label="Selecionar arquivo de extrato bancário OFX, QFX ou CSV"
+          (change)="onFileInputChange($event)"
+        />
+
+        <div class="upload-icon-box" aria-hidden="true">
+          <ion-icon name="cloud-upload-outline"></ion-icon>
+        </div>
+
+        <strong class="upload-title">
+          @if (isReadingFile()) {
+            Lendo arquivo do extrato...
+          } @else {
+            Toque para escolher o extrato (.OFX, .QFX ou .CSV)
+          }
+        </strong>
+        <p class="upload-hint">
+          Nubank (Conta e Fatura), Itaú, Inter, Bradesco, Santander, C6, BB, Caixa, Mercado Pago, PicPay e BTG
+        </p>
+
+        <span class="upload-cta-pill">
+          <ion-icon name="document-text-outline" aria-hidden="true"></ion-icon>
+          Selecionar arquivo
+        </span>
+      </label>
+
+      <!-- Fallback: colar texto do extrato -->
+      <div class="paste-toggle-wrap">
+        <button
+          type="button"
+          class="text-link-btn"
+          [attr.aria-expanded]="showPasteMode()"
+          (click)="togglePasteMode()"
+        >
+          <ion-icon name="document-text-outline" aria-hidden="true"></ion-icon>
+          <span>
+            {{ showPasteMode() ? 'Ocultar campo de texto' : 'Colar texto do extrato (.OFX / .CSV)' }}
+          </span>
+        </button>
+      </div>
+
+      @if (showPasteMode()) {
+        <div class="paste-panel">
+          <label class="field-label" for="bgd-statement-paste-area">
+            Conteúdo do extrato
+          </label>
+          <textarea
+            id="bgd-statement-paste-area"
+            rows="5"
+            class="paste-textarea"
+            placeholder="Cole aqui o texto completo do seu arquivo .OFX, .QFX ou .CSV..."
+            [value]="pastedText()"
+            (input)="onPastedTextInput($event)"
+          ></textarea>
+          <ion-button
+            type="button"
+            expand="block"
+            color="primary"
+            shape="round"
+            size="small"
+            class="parse-paste-btn"
+            (click)="onParsePastedText()"
+          >
+            Ler extrato colado
+          </ion-button>
+        </div>
+      }
+
+      @if (parseError(); as err) {
+        <div class="error-banner" role="alert">
+          <ion-icon name="alert-circle-outline" aria-hidden="true"></ion-icon>
+          <span>{{ err }}</span>
+        </div>
+      }
+
+      <!-- Dicas rápidas -->
+      <div class="tips-card">
+        <strong>Como funciona a reconciliação inteligente</strong>
+        <ul>
+          <li>
+            <strong>Conta corrente:</strong> exporte em <code>.OFX</code> ou <code>.CSV</code> pelo app do banco.
+          </li>
+          <li>
+            <strong>Fatura de cartão:</strong> exporte em <code>.CSV</code> ou <code>.OFX</code> e ajuste o modo se precisar.
+          </li>
+          <li>
+            <strong>Sem duplicatas:</strong> cruzamos valor e data (±2 dias) com lançamentos já registrados e importamos só o que faltou.
+          </li>
+        </ul>
+      </div>
+    } @else {
+      @let currentPreview = preview()!;
+
+      <!-- Barra do arquivo carregado -->
+      <div class="loaded-file-bar">
+        <div class="loaded-file-info">
+          <ion-badge color="primary" class="format-badge">
+            {{ currentPreview.format }}
+          </ion-badge>
+          <span class="loaded-file-name">{{ fileName() }}</span>
+        </div>
+        <button
+          type="button"
+          class="change-file-btn"
+          (click)="onResetFile()"
+        >
+          <ion-icon name="refresh-outline" aria-hidden="true"></ion-icon>
+          Trocar
+        </button>
+      </div>
+
+      <!-- Controles de Banco e Modo (recalculam preview ao vivo) -->
+      <div class="controls-card">
+        <div class="control-group">
+          <span class="field-label">Banco / Origem</span>
+          <div class="select-shell">
+            <ion-select
+              aria-label="Selecionar banco ou origem do extrato"
+              interface="popover"
+              [value]="bankOverride()"
+              (ionChange)="onBankOverrideChange($event.detail.value)"
+            >
+              @for (opt of bankOptions; track opt.value) {
+                <ion-select-option [value]="opt.value">
+                  {{ opt.value === '' ? 'Automático (' + currentPreview.detectedBank + ')' : opt.label }}
+                </ion-select-option>
+              }
+            </ion-select>
+          </div>
+        </div>
+
+        <div class="control-group">
+          <span class="field-label">Modo de leitura</span>
+          <ion-segment
+            mode="ios"
+            class="mode-segment"
+            [value]="effectiveMode()"
+            (ionChange)="onModeChange($event.detail.value)"
+          >
+            <ion-segment-button value="account">
+              <ion-label>Extrato da Conta</ion-label>
+            </ion-segment-button>
+            <ion-segment-button value="card">
+              <ion-label>Fatura de Cartão</ion-label>
+            </ion-segment-button>
+          </ion-segment>
+        </div>
+      </div>
+
+      <!-- 3 KPI Cards: Novos (Emerald), Conciliados (Indigo), Duplicados (Slate) -->
+      <div class="kpi-grid">
+        <div class="kpi-card kpi-new">
+          <strong class="kpi-value">{{ currentPreview.newItems.length }}</strong>
+          <span class="kpi-label">Novos</span>
+          <span class="kpi-sub">para importar</span>
+        </div>
+
+        <div class="kpi-card kpi-reconciled">
+          <strong class="kpi-value">{{ currentPreview.reconciledItems.length }}</strong>
+          <span class="kpi-label">Conciliados</span>
+          <span class="kpi-sub">já existentes</span>
+        </div>
+
+        <div class="kpi-card kpi-duplicate">
+          <strong class="kpi-value">{{ currentPreview.duplicateItems.length }}</strong>
+          <span class="kpi-label">Duplicados</span>
+          <span class="kpi-sub">já importados</span>
+        </div>
+      </div>
+
+      <!-- Lista com checkboxes dos Novos itens -->
+      @if (currentPreview.newItems.length > 0) {
+        <div class="section-list-header">
+          <strong>
+            Novos lançamentos ({{ selectedNewItems().length }}/{{ currentPreview.newItems.length }})
+          </strong>
+          <button
+            type="button"
+            class="text-link-btn compact"
+            (click)="onToggleAllNew()"
+          >
+            {{ allNewSelected() ? 'Limpar todos' : 'Selecionar todos' }}
+          </button>
+        </div>
+
+        <div class="items-list-card">
+          @for (item of currentPreview.newItems; track item.row.externalId) {
+            @let checked = isSelected(item.row.externalId);
+            @let isIncome = item.row.type === 'income';
+            <label class="new-item-row" [class.unchecked]="!checked">
+              <input
+                type="checkbox"
+                class="native-checkbox"
+                [checked]="checked"
+                (change)="onToggleItemCheckbox(item.row.externalId, $event)"
+              />
+              <span class="visual-checkbox" [class.checked]="checked" aria-hidden="true">
+                @if (checked) {
+                  <ion-icon name="checkmark-outline"></ion-icon>
+                }
+              </span>
+
+              <div class="item-main">
+                <span class="item-title">{{ item.row.title }}</span>
+                <div class="item-meta">
+                  <span>{{ formatDateBr(item.row.date) }}</span>
+                  <span aria-hidden="true">•</span>
+                  <span class="cat-pill">{{ item.categoryName }}</span>
+                  @if (item.row.isRefund) {
+                    <span class="tag-pill tag-refund">Estorno</span>
+                  }
+                  @if (item.row.isIgnored) {
+                    <span class="tag-pill tag-ignored">Ignorado</span>
+                  }
+                </div>
+              </div>
+
+              <span
+                class="item-amount"
+                [class.amount-income]="isIncome && !item.row.isRefund"
+                [class.amount-refund]="item.row.isRefund"
+                [class.privacy-blur]="isPrivacyBlurred()"
+              >
+                {{ isIncome ? '+' : '-' }} {{ formatAmount(item.row.amount) }}
+              </span>
+            </label>
+          }
+        </div>
+
+        <div class="totals-strip">
+          <span>
+            Novos gastos:
+            <strong [class.privacy-blur]="isPrivacyBlurred()">
+              {{ formatAmount(selectedTotals().expense) }}
+            </strong>
+          </span>
+          <span>
+            Novas entradas:
+            <strong class="income-text" [class.privacy-blur]="isPrivacyBlurred()">
+              {{ formatAmount(selectedTotals().income) }}
+            </strong>
+          </span>
+        </div>
+      } @else {
+        <div class="all-synced-card">
+          <ion-icon name="checkmark-circle-outline" aria-hidden="true"></ion-icon>
+          <strong>Nenhum lançamento faltante encontrado!</strong>
+          <p>Todos os lançamentos deste extrato já constam no seu histórico.</p>
+        </div>
+      }
+
+      <!-- Acordeão opcional dos Já conciliados -->
+      @if (currentPreview.reconciledItems.length > 0) {
+        <div class="reconciled-accordion">
+          <button
+            type="button"
+            class="accordion-trigger"
+            [attr.aria-expanded]="showReconciled()"
+            (click)="toggleReconciled()"
+          >
+            <span class="accordion-title">
+              <ion-icon name="shield-checkmark-outline" aria-hidden="true"></ion-icon>
+              <span>
+                Já conciliados ({{ currentPreview.reconciledItems.length }})
+              </span>
+            </span>
+            <ion-icon
+              [name]="showReconciled() ? 'chevron-up-outline' : 'chevron-down-outline'"
+              aria-hidden="true"
+            ></ion-icon>
+          </button>
+
+          @if (showReconciled()) {
+            <div class="reconciled-body">
+              <p class="reconciled-note">
+                Estes itens não serão duplicados. Ao confirmar, eles receberão o selo
+                <strong>Extrato</strong> na sua lista.
+              </p>
+
+              <div class="reconciled-list">
+                @for (item of currentPreview.reconciledItems; track item.row.externalId) {
+                  <div class="reconciled-row">
+                    <div class="reconciled-copy">
+                      <strong>{{ item.row.title }}</strong>
+                      <span>
+                        Bateu com: {{ item.matchedTransactionTitle || item.row.title }}
+                        ({{ formatDateBr(item.matchedTransactionDate || item.row.date) }})
+                      </span>
+                    </div>
+                    <div class="reconciled-right">
+                      <span class="extrato-badge">Extrato</span>
+                      <span
+                        class="reconciled-amount"
+                        [class.privacy-blur]="isPrivacyBlurred()"
+                      >
+                        {{ formatAmount(item.row.amount) }}
+                      </span>
+                    </div>
+                  </div>
+                }
+              </div>
+            </div>
+          }
+        </div>
+      }
+    }
+  </div>
+</ion-content>
+
+@if (preview()) {
+  <ion-footer class="ion-no-border sheet-footer">
+    <ion-button
+      type="button"
+      expand="block"
+      color="primary"
+      shape="round"
+      class="confirm-import-btn"
+      [disabled]="!canSubmit()"
+      (click)="onConfirmImport()"
+    >
+      <ion-icon slot="start" name="checkmark-circle-outline" aria-hidden="true"></ion-icon>
+      {{ confirmCtaLabel() }}
+    </ion-button>
+  </ion-footer>
+}

@@ -1,0 +1,315 @@
+<ion-header class="ion-no-border sheet-header">
+  <div class="sheet-handle-wrap" aria-hidden="true">
+    <span class="sheet-handle"></span>
+  </div>
+
+  <ion-toolbar class="sheet-toolbar">
+    <ion-title class="sheet-title">Editar lançamento</ion-title>
+    <ion-buttons slot="end">
+      <ion-button
+        type="button"
+        fill="clear"
+        color="medium"
+        class="close-icon-btn"
+        aria-label="Fechar detalhes do lançamento"
+        (click)="onClose()"
+      >
+        <ion-icon slot="icon-only" name="close-outline"></ion-icon>
+      </ion-button>
+    </ion-buttons>
+  </ion-toolbar>
+</ion-header>
+
+<ion-content class="sheet-content">
+  @if (currentTransaction(); as tx) {
+    <div class="sheet-body">
+      <!-- Origem, data e status badges -->
+      <div class="meta-strip">
+        <span class="source-pill">
+          <span
+            class="source-dot"
+            [style.backgroundColor]="sourceDotColor()"
+            aria-hidden="true"
+          ></span>
+          <span>{{ sourceLabel() }}</span>
+          @if (formattedOriginDate()) {
+            <span class="meta-sep" aria-hidden="true">•</span>
+            <span class="meta-date">{{ formattedOriginDate() }}</span>
+          }
+        </span>
+
+        <div class="status-badges">
+          @if (tx.isRefund) {
+            <ion-badge class="status-badge badge-refund">Estorno</ion-badge>
+          }
+          @if (tx.reconciled) {
+            <ion-badge class="status-badge badge-reconciled">Conciliado</ion-badge>
+          }
+          @if (tx.timing === 'upcoming') {
+            <ion-badge class="status-badge badge-upcoming">Futuro</ion-badge>
+          }
+          @if (tx.needsReview) {
+            <ion-badge class="status-badge badge-review">Revisar</ion-badge>
+          }
+        </div>
+      </div>
+
+      <!-- Citação original da notificação ou linha de extrato -->
+      @if (tx.rawNotification) {
+        <div class="raw-quote-box">
+          <span class="raw-quote-label">
+            <ion-icon name="sparkles-outline" aria-hidden="true"></ion-icon>
+            {{ rawQuoteHeader() }}
+          </span>
+          <p class="raw-quote-text">{{ tx.rawNotification }}</p>
+        </div>
+      }
+
+      <!-- Título / Estabelecimento -->
+      <div class="field-group">
+        <label class="field-label" for="tx-detail-title">
+          Título / Estabelecimento
+        </label>
+        <div
+          class="input-shell"
+          [class.input-error]="formError()?.field === 'title'"
+        >
+          <ion-input
+            id="tx-detail-title"
+            aria-label="Título ou estabelecimento"
+            type="text"
+            [maxlength]="120"
+            placeholder="Ex: Padaria, Mercado, Uber..."
+            [value]="title()"
+            (ionInput)="onTitleInput($event.detail.value)"
+          ></ion-input>
+        </div>
+      </div>
+
+      <!-- Valor (R$) + Data (YYYY-MM-DD) -->
+      <div class="two-col-grid">
+        <div class="field-group">
+          <label class="field-label" for="tx-detail-amount">
+            Valor (R$)
+          </label>
+          <div
+            class="input-shell amount-shell"
+            [class.input-error]="formError()?.field === 'amount'"
+            [class.is-income]="isPositive() && !tx.isRefund"
+            [class.is-refund]="tx.isRefund && isPositive()"
+          >
+            <span class="amount-prefix" aria-hidden="true">
+              {{ isPositive() ? '+' : '-' }} R$
+            </span>
+            <ion-input
+              id="tx-detail-amount"
+              aria-label="Valor em reais"
+              type="text"
+              inputmode="decimal"
+              autocomplete="off"
+              placeholder="0,00"
+              [value]="amountStr()"
+              [class.amount-blurred]="isAmountBlurred()"
+              (ionFocus)="onAmountFocus()"
+              (ionBlur)="onAmountBlur()"
+              (ionInput)="onAmountInput($event.detail.value)"
+            ></ion-input>
+          </div>
+          @if (isPrivacyMode() && !isAmountFocused()) {
+            <span class="privacy-hint">Toque no valor para revelar</span>
+          }
+        </div>
+
+        <div class="field-group">
+          <label class="field-label" for="tx-detail-date">
+            Data
+          </label>
+          <div
+            class="input-shell"
+            [class.input-error]="formError()?.field === 'date'"
+          >
+            <ion-input
+              id="tx-detail-date"
+              aria-label="Data do lançamento"
+              type="date"
+              [value]="date()"
+              (ionInput)="onDateInput($event.detail.value)"
+            ></ion-input>
+          </div>
+        </div>
+      </div>
+
+      @if (formError(); as err) {
+        <div class="form-error-banner" role="alert">
+          <ion-icon name="alert-circle-outline" aria-hidden="true"></ion-icon>
+          <span>{{ err.message }}</span>
+        </div>
+      }
+
+      <!-- Toggle Despesa | Entrada -->
+      <div class="field-group">
+        <span class="field-label">Tipo de movimentação</span>
+        <ion-segment
+          mode="ios"
+          class="type-segment"
+          [value]="type()"
+          (ionChange)="onTypeChange($event.detail.value)"
+        >
+          <ion-segment-button value="expense">
+            <ion-label>Despesa</ion-label>
+          </ion-segment-button>
+          <ion-segment-button value="income">
+            <ion-label>Entrada</ion-label>
+          </ion-segment-button>
+        </ion-segment>
+      </div>
+
+      <!-- Grade tátil 3 colunas de Categorias -->
+      <div class="field-group">
+        <span class="field-label">Categoria</span>
+        <div class="category-grid" role="radiogroup" aria-label="Escolha a categoria">
+          @for (cat of filteredCategories(); track cat.id) {
+            @let selected = categoryId() === cat.id;
+            <button
+              type="button"
+              role="radio"
+              class="category-tile"
+              [class.selected]="selected"
+              [attr.aria-checked]="selected"
+              (click)="onSelectCategory(cat.id)"
+            >
+              @if (selected) {
+                <span class="selected-check" aria-hidden="true">
+                  <ion-icon name="checkmark-outline"></ion-icon>
+                </span>
+              }
+              <span
+                class="category-icon-chip"
+                [style.backgroundColor]="cat.color + '20'"
+                [style.color]="cat.color"
+                aria-hidden="true"
+              >
+                <ion-icon [name]="cat.icon || 'pricetag-outline'"></ion-icon>
+              </span>
+              <span class="category-name">{{ cat.name }}</span>
+            </button>
+          }
+        </div>
+      </div>
+
+      <!-- Nota curta opcional -->
+      <div class="field-group">
+        <label class="field-label" for="tx-detail-notes">
+          Nota curta (opcional)
+        </label>
+        <div class="input-shell">
+          <ion-input
+            id="tx-detail-notes"
+            aria-label="Nota curta opcional"
+            type="text"
+            [maxlength]="180"
+            placeholder="Ex: jantar aniversário, dividido c/ amigos..."
+            [value]="notes()"
+            (ionInput)="onNotesInput($event.detail.value)"
+          ></ion-input>
+        </div>
+      </div>
+
+      <!-- 3 Toggles inteligentes -->
+      <div class="toggles-card">
+        <div class="toggle-row">
+          <div class="toggle-copy">
+            <strong>
+              @if (merchantKey()) {
+                Sempre aplicar esta categoria para "{{ merchantKey() }}"
+              } @else {
+                Memorizar categoria para este estabelecimento
+              }
+            </strong>
+            <span>Próximos lançamentos parecidos já caem nessa categoria</span>
+          </div>
+          <ion-toggle
+            color="primary"
+            [disabled]="!merchantKey()"
+            [checked]="rememberRule() && !!merchantKey()"
+            aria-label="Sempre aplicar esta categoria para este estabelecimento"
+            (ionChange)="rememberRule.set($event.detail.checked)"
+          ></ion-toggle>
+        </div>
+
+        <div class="toggle-row">
+          <div class="toggle-copy">
+            <strong>Gasto recorrente / assinatura</strong>
+            <span>Destaca este valor nos seus custos fixos mensais</span>
+          </div>
+          <ion-toggle
+            color="primary"
+            [checked]="isRecurring()"
+            aria-label="Marcar como gasto recorrente ou assinatura"
+            (ionChange)="isRecurring.set($event.detail.checked)"
+          ></ion-toggle>
+        </div>
+
+        <div class="toggle-row">
+          <div class="toggle-copy">
+            <strong>Ignorar nos totais do mês</strong>
+            <span>Útil para PIX próprio, pagamento de fatura ou repasse</span>
+          </div>
+          <ion-toggle
+            color="primary"
+            [checked]="isIgnored()"
+            aria-label="Ignorar este lançamento nos totais do mês"
+            (ionChange)="isIgnored.set($event.detail.checked)"
+          ></ion-toggle>
+        </div>
+      </div>
+
+      <!-- Ação condicional para lançamentos futuros -->
+      @if (tx.timing === 'upcoming') {
+        <ion-button
+          type="button"
+          expand="block"
+          fill="outline"
+          color="primary"
+          shape="round"
+          class="realize-btn"
+          (click)="onRealize()"
+        >
+          <ion-icon slot="start" name="checkmark-done-outline" aria-hidden="true"></ion-icon>
+          Efetivar lançamento agora
+        </ion-button>
+      }
+    </div>
+  }
+</ion-content>
+
+<ion-footer class="ion-no-border sheet-footer">
+  <div class="footer-actions">
+    <ion-button
+      type="button"
+      expand="block"
+      fill="solid"
+      color="primary"
+      shape="round"
+      class="primary-save-btn"
+      (click)="onSave()"
+    >
+      <ion-icon slot="start" name="save-outline" aria-hidden="true"></ion-icon>
+      {{ primaryCtaLabel() }}
+    </ion-button>
+
+    <ion-button
+      type="button"
+      expand="block"
+      fill="clear"
+      color="danger"
+      shape="round"
+      size="small"
+      class="delete-ghost-btn"
+      (click)="onDelete()"
+    >
+      <ion-icon slot="start" name="trash-outline" aria-hidden="true"></ion-icon>
+      {{ deleteCtaLabel() }}
+    </ion-button>
+  </div>
+</ion-footer>

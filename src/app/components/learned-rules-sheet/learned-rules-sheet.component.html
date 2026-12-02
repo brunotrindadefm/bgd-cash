@@ -1,0 +1,288 @@
+<ion-header class="ion-no-border sheet-header">
+  <div class="sheet-handle-wrap" aria-hidden="true">
+    <span class="sheet-handle"></span>
+  </div>
+
+  <ion-toolbar class="sheet-toolbar">
+    <div class="header-title-row">
+      <ion-title class="sheet-title">Redirects &amp; Regras Automáticas</ion-title>
+      <ion-badge color="primary" class="count-badge">
+        {{ localRules().length }}
+      </ion-badge>
+    </div>
+    <ion-buttons slot="end">
+      <ion-button
+        type="button"
+        fill="clear"
+        color="medium"
+        aria-label="Fechar regras automáticas"
+        (click)="onDone()"
+      >
+        <ion-icon slot="icon-only" name="close-outline"></ion-icon>
+      </ion-button>
+    </ion-buttons>
+  </ion-toolbar>
+</ion-header>
+
+<ion-content class="sheet-content">
+  <div class="sheet-body">
+    <!-- Criador rápido de regra manual -->
+    <section class="creator-card" aria-label="Adicionar nova regra automática">
+      <div class="creator-header">
+        <ion-icon name="sparkles-outline" aria-hidden="true"></ion-icon>
+        <strong>Nova regra rápida</strong>
+      </div>
+
+      <div class="creator-fields">
+        <div class="field-group">
+          <label class="field-label" for="rule-keyword-input">
+            Termo / Estabelecimento
+          </label>
+          <div class="input-shell">
+            <ion-input
+              id="rule-keyword-input"
+              aria-label="Termo ou estabelecimento"
+              type="text"
+              [maxlength]="80"
+              placeholder="Ex: padaria central, pix joao, uber..."
+              [value]="newKeyword()"
+              (ionInput)="onNewKeywordInput($event.detail.value)"
+              (keyup.enter)="onSubmitAddRule()"
+            ></ion-input>
+          </div>
+        </div>
+
+        <div class="creator-bottom-row">
+          <div class="select-shell">
+            <ion-select
+              aria-label="Categoria da regra"
+              interface="popover"
+              placeholder="Categoria"
+              [value]="newCategoryId()"
+              (ionChange)="onNewCategoryChange($event.detail.value)"
+            >
+              @for (cat of availableCategories(); track cat.id) {
+                <ion-select-option [value]="cat.id">
+                  {{ cat.name }}
+                </ion-select-option>
+              }
+            </ion-select>
+          </div>
+
+          <ion-button
+            type="button"
+            color="primary"
+            shape="round"
+            class="add-rule-btn"
+            [disabled]="isSavingRule() || availableCategories().length === 0"
+            (click)="onSubmitAddRule()"
+          >
+            <ion-icon slot="start" name="add-outline" aria-hidden="true"></ion-icon>
+            Adicionar
+          </ion-button>
+        </div>
+      </div>
+
+      @if (actionError(); as err) {
+        <div class="error-banner" role="alert">
+          <ion-icon name="alert-circle-outline" aria-hidden="true"></ion-icon>
+          <span>{{ err }}</span>
+        </div>
+      }
+    </section>
+
+    <!-- Busca (filtra regras aprendidas + dicionário padrão) -->
+    <div class="search-shell">
+      <ion-icon name="search-outline" class="search-icon" aria-hidden="true"></ion-icon>
+      <ion-input
+        aria-label="Buscar termo, estabelecimento ou categoria"
+        type="text"
+        placeholder="Buscar estabelecimento ou categoria..."
+        [value]="search()"
+        (ionInput)="onSearchInput($event.detail.value)"
+      ></ion-input>
+      @if (search()) {
+        <button
+          type="button"
+          class="clear-search-btn"
+          aria-label="Limpar busca"
+          (click)="onClearSearch()"
+        >
+          <ion-icon name="close-outline"></ion-icon>
+        </button>
+      }
+    </div>
+
+    <!-- Filtro horizontal por categoria -->
+    @if (categoryFilters().length > 1) {
+      <div class="filter-pills-row" role="tablist" aria-label="Filtrar regras por categoria">
+        <button
+          type="button"
+          role="tab"
+          class="filter-pill"
+          [class.active]="activeCategoryFilter() === 'all'"
+          [attr.aria-selected]="activeCategoryFilter() === 'all'"
+          (click)="onSelectCategoryFilter('all')"
+        >
+          <span>Todas</span>
+          <span class="pill-count">{{ localRules().length }}</span>
+        </button>
+
+        @for (filter of categoryFilters(); track filter.id) {
+          @let active = activeCategoryFilter() === filter.id;
+          <button
+            type="button"
+            role="tab"
+            class="filter-pill"
+            [class.active]="active"
+            [attr.aria-selected]="active"
+            (click)="onSelectCategoryFilter(filter.id)"
+          >
+            <span
+              class="pill-dot"
+              [style.backgroundColor]="filter.color"
+              aria-hidden="true"
+            ></span>
+            <span>{{ filter.name }}</span>
+            <span class="pill-count">{{ filter.count }}</span>
+          </button>
+        }
+      </div>
+    }
+
+    <!-- Lista de regras aprendidas -->
+    <section class="rules-section" aria-label="Suas regras memorizadas">
+      <div class="section-heading">
+        <strong>Suas regras aprendidas</strong>
+        <span>{{ filteredRules().length }} exibidas</span>
+      </div>
+
+      @if (localRules().length === 0) {
+        <div class="empty-state-box">
+          <p>
+            Nenhuma regra memorizada ainda. Adicione um termo acima ou confirme a categoria de um lançamento para o BGD Cash aprender automaticamente.
+          </p>
+        </div>
+      } @else if (filteredRules().length === 0) {
+        <div class="empty-state-box">
+          <p>Nenhuma regra encontrada para o filtro atual.</p>
+        </div>
+      } @else {
+        <div class="rules-list-card">
+          @for (rule of filteredRules(); track rule.id) {
+            @let cat = getCategoryForRule(rule.categoryId);
+            @let color = cat?.color || '#059669';
+            <div class="rule-row">
+              <div
+                class="rule-cat-icon"
+                [style.backgroundColor]="color + '20'"
+                [style.color]="color"
+                aria-hidden="true"
+              >
+                <ion-icon [name]="cat?.icon || 'pricetag-outline'"></ion-icon>
+              </div>
+
+              <div class="rule-info">
+                <strong class="rule-keyword">{{ rule.keyword }}</strong>
+                <div class="rule-meta">
+                  <span
+                    class="rule-cat-pill"
+                    [style.backgroundColor]="color + '1c'"
+                    [style.color]="color"
+                  >
+                    {{ cat?.name || 'Categoria' }}
+                  </span>
+                  <span class="rule-hits">Usada {{ rule.hitCount }}x</span>
+                </div>
+              </div>
+
+              <button
+                type="button"
+                class="delete-rule-btn"
+                [attr.aria-label]="'Excluir regra ' + rule.keyword"
+                [title]="'Excluir regra ' + rule.keyword"
+                (click)="onRemoveRule(rule)"
+              >
+                <ion-icon name="trash-outline"></ion-icon>
+              </button>
+            </div>
+          }
+        </div>
+      }
+    </section>
+
+    <!-- Acordeão read-only: Dicionário padrão do BGD Cash -->
+    <section class="builtin-accordion" aria-label="Dicionário padrão do BGD Cash">
+      <button
+        type="button"
+        class="accordion-trigger"
+        [attr.aria-expanded]="showBuiltinDictionary()"
+        (click)="toggleBuiltinDictionary()"
+      >
+        <div class="accordion-left">
+          <span class="accordion-icon-box" aria-hidden="true">
+            <ion-icon name="book-outline"></ion-icon>
+          </span>
+          <div class="accordion-copy">
+            <strong>Dicionário padrão do BGD Cash (~300+ termos BR)</strong>
+            <span>
+              @if (search().trim()) {
+                {{ filteredBuiltinCount() }} de {{ builtinEntries.length }} termos encontrados
+              } @else {
+                {{ builtinEntries.length }} termos embutidos (somente leitura)
+              }
+            </span>
+          </div>
+        </div>
+        <ion-icon
+          class="accordion-chevron"
+          [name]="showBuiltinDictionary() ? 'chevron-up-outline' : 'chevron-down-outline'"
+          aria-hidden="true"
+        ></ion-icon>
+      </button>
+
+      @if (showBuiltinDictionary()) {
+        <div class="builtin-body">
+          @if (filteredBuiltinGroups().length === 0) {
+            <p class="builtin-empty">
+              Nenhum termo padrão corresponde à busca "{{ search() }}".
+            </p>
+          } @else {
+            @for (group of filteredBuiltinGroups(); track group.categoryName) {
+              <div class="builtin-group">
+                <div class="builtin-group-header">
+                  <span
+                    class="group-dot"
+                    [style.backgroundColor]="group.color"
+                    aria-hidden="true"
+                  ></span>
+                  <strong>{{ group.categoryName }}</strong>
+                  <span class="group-count">{{ group.keywords.length }}</span>
+                </div>
+                <div class="builtin-chips">
+                  @for (kw of group.keywords; track kw) {
+                    <span class="builtin-chip">{{ kw }}</span>
+                  }
+                </div>
+              </div>
+            }
+          }
+        </div>
+      }
+    </section>
+  </div>
+</ion-content>
+
+<ion-footer class="ion-no-border sheet-footer">
+  <ion-button
+    type="button"
+    expand="block"
+    color="primary"
+    shape="round"
+    class="done-btn"
+    (click)="onDone()"
+  >
+    <ion-icon slot="start" name="checkmark-circle-outline" aria-hidden="true"></ion-icon>
+    Concluir
+  </ion-button>
+</ion-footer>
